@@ -440,5 +440,53 @@ def clean_structure(
     return res
 
 
+@mcp.tool()
+def insert_image(
+    file_path: str,
+    target_index: int = 0,
+    image_path: str = "",
+    width_inches: Optional[float] = 6.0,
+    mode: Literal["replace", "insert_before", "insert_after"] = "replace",
+    align: Optional[str] = "center",
+    table_index: Optional[int] = None,
+    row_index: int = 0,
+    col_index: int = 0,
+) -> Dict[str, Any]:
+    """Insert or replace a paragraph or table cell with an embedded image."""
+    create_backup(file_path)
+    pick_backend(file_path, tool_name="insert_image", is_mutation=True)
+    res = DocxEngine.insert_image(
+        file_path=file_path,
+        target_index=target_index,
+        image_path=image_path,
+        width_inches=width_inches,
+        mode=mode,
+        align=align,
+        table_index=table_index,
+        row_index=row_index,
+        col_index=col_index,
+    )
+    res["backend"] = "headless"
+    return res
+
+
+@mcp.tool()
+def export_pdf(
+    file_path: str,
+    output_dir: Optional[str] = None,
+    render_pngs: bool = False,
+    dpi: int = 150,
+) -> Dict[str, Any]:
+    """Export a Word document to PDF via LibreOffice headless and optionally render page PNGs."""
+    res = DocxEngine.export_pdf(
+        file_path=file_path,
+        output_dir=output_dir,
+        render_pngs=render_pngs,
+        dpi=dpi,
+    )
+    res["backend"] = "headless"
+    return res
+
+
 if __name__ == "__main__":
     mcp.run()

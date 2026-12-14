@@ -11,6 +11,7 @@ import io
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 import xml.etree.ElementTree as ET
@@ -18,6 +19,7 @@ import zipfile
 from lxml import etree
 import docx
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Inches, Pt, RGBColor
 from docx.table import Table
 from docx.text.paragraph import Paragraph
@@ -77,6 +79,36 @@ def normalize_path(file_path: str) -> Path:
     if root_candidate.exists() or not p.is_absolute():
         return root_candidate
     return p.resolve()
+
+
+_ALIGN_MAP = {
+    "left": WD_ALIGN_PARAGRAPH.LEFT,
+    "center": WD_ALIGN_PARAGRAPH.CENTER,
+    "right": WD_ALIGN_PARAGRAPH.RIGHT,
+    "justify": WD_ALIGN_PARAGRAPH.JUSTIFY,
+}
+
+
+def _populate_paragraph_with_image(
+    paragraph: Paragraph,
+    image_path: Union[str, Path],
+    width_inches: Optional[float] = 6.0,
+    align: Optional[str] = "center",
+) -> Path:
+    """Clear a paragraph and insert an inline image scaled to ``width_inches``."""
+    img_p = Path(image_path).expanduser().resolve()
+    if not img_p.is_file():
+        raise FileNotFoundError(f"Image file not found: {img_p}")
+
+    paragraph.text = ""
+    if align and align.lower() in _ALIGN_MAP:
+        paragraph.alignment = _ALIGN_MAP[align.lower()]
+    run = paragraph.add_run()
+    if width_inches is not None:
+        run.add_picture(str(img_p), width=Inches(float(width_inches)))
+    else:
+        run.add_picture(str(img_p))
+    return img_p
 
 
 def get_or_create_document(file_path: str, create_if_missing: bool = False) -> Tuple[Document, Path]:
@@ -293,6 +325,19 @@ class DocxEngine:
 
                 executed.append(f"#{idx} Added Table ({total_rows}x{total_cols})")
 
+            elif act_type == "image":
+                img_path = act.get("image_path") or act.get("path")
+                if not img_path:
+                    raise ValueError(f"Image action at index {idx} requires 'image_path'")
+                p = doc.add_paragraph()
+                _populate_paragraph_with_image(
+                    p,
+                    img_path,
+                    width_inches=act.get("width_inches", 6.0),
+                    align=act.get("align", "center"),
+                )
+                executed.append(f"#{idx} Added Image: {Path(img_path).name}")
+
             elif act_type == "page_break":
                 doc.add_page_break()
                 executed.append(f"#{idx} Added Page Break")
@@ -358,6 +403,25 @@ class DocxEngine:
             }
 
         elif action == "replace":
+            if c_type == "image":
+                img_path = content.get("image_path") or content.get("path")
+                if not img_path:
+                    raise ValueError("Image content requires 'image_path'")
+                img_p = _populate_paragraph_with_image(
+                    target_p,
+                    img_path,
+                    width_inches=content.get("width_inches", 6.0),
+                    align=content.get("align", "center"),
+                )
+                doc.save(str(path))
+                return {
+                    "status": "success",
+                    "action": "replace",
+                    "target_index": target_index,
+                    "file_path": str(path),
+                    "image_path": str(img_p),
+                }
+
             new_text = content.get("text", "")
             target_p.text = new_text
             if "style" in content:
@@ -418,6 +482,22 @@ class DocxEngine:
                 text = content.get("text", "")
                 level = int(content.get("level", 1))
                 temp_p = doc.add_heading(text, level=level)
+                if action == "insert_before":
+                    target_p._p.addprevious(temp_p._p)
+                else:
+                    target_p._p.addnext(temp_p._p)
+
+            elif c_type == "image":
+                img_path = content.get("image_path") or content.get("path")
+                if not img_path:
+                    raise ValueError("Image content requires 'image_path'")
+                temp_p = doc.add_paragraph()
+                _populate_paragraph_with_image(
+                    temp_p,
+                    img_path,
+                    width_inches=content.get("width_inches", 6.0),
+                    align=content.get("align", "center"),
+                )
                 if action == "insert_before":
                     target_p._p.addprevious(temp_p._p)
                 else:
@@ -1100,5 +1180,110 @@ class DocxEngine:
             "empty_paragraphs_removed": empty_paragraphs_removed,
             "page_breaks_cleaned": page_breaks_cleaned,
             "dry_run": False,
+        }
+
+    @staticmethod
+    def insert_image(
+        file_path: str,
+        target_index: int = 0,
+        image_path: str = "",
+        width_inches: Optional[float] = 6.0,
+        mode: Literal["replace", "insert_before", "insert_after"] = "replace",
+        align: Optional[str] = "center",
+        table_index: Optional[int] = None,
+        row_index: int = 0,
+        col_index: int = 0,
+    ) -> Dict[str, Any]:
+        """Insert or replace a body paragraph or table cell with an embedded image."""
+        if table_index is not None:
+            doc, path = get_or_create_document(file_path, create_if_missing=False)
+            if table_index < 0 or table_index >= len(doc.tables):
+                raise IndexError(
+                    f"Target table index {table_index} is out of range (0 to {max(0, len(doc.tables) - 1)})."
+                )
+            tbl = doc.tables[table_index]
+            cell = tbl.cell(row_index, col_index)
+            target_p = cell.paragraphs[0]
+            for extra_p in cell.paragraphs[1:]:
+                extra_p._p.getparent().remove(extra_p._p)
+            img_p = _populate_paragraph_with_image(
+                target_p,
+                image_path,
+                width_inches=width_inches,
+                align=align,
+            )
+            doc.save(str(path))
+            return {
+                "status": "success",
+                "action": "replace_table_cell",
+                "table_index": table_index,
+                "row_index": row_index,
+                "col_index": col_index,
+                "file_path": str(path),
+                "image_path": str(img_p),
+            }
+
+        return DocxEngine.mutate_element(
+            file_path=file_path,
+            target_index=target_index,
+            action=mode,
+            content={
+                "type": "image",
+                "image_path": image_path,
+                "width_inches": width_inches,
+                "align": align,
+            },
+        )
+
+    @staticmethod
+    def export_pdf(
+        file_path: str,
+        output_dir: Optional[str] = None,
+        render_pngs: bool = False,
+        dpi: int = 150,
+    ) -> Dict[str, Any]:
+        """Export a DOCX to PDF using LibreOffice headless and optionally render PNG pages."""
+        src_path = normalize_path(file_path)
+        if not src_path.is_file():
+            raise FileNotFoundError(f"Document does not exist: {src_path}")
+
+        soffice = shutil.which("soffice") or shutil.which("libreoffice")
+        if not soffice:
+            raise RuntimeError("LibreOffice ('soffice'/'libreoffice') is required to export PDF on Linux.")
+
+        out_dir = normalize_path(output_dir) if output_dir else src_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        subprocess.run(
+            [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(out_dir), str(src_path)],
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        pdf_path = out_dir / f"{src_path.stem}.pdf"
+        if not pdf_path.is_file():
+            raise RuntimeError(f"LibreOffice did not produce expected PDF: {pdf_path}")
+
+        rendered_pages: List[str] = []
+        if render_pngs:
+            pdftoppm = shutil.which("pdftoppm")
+            if not pdftoppm:
+                raise RuntimeError("pdftoppm is required when render_pngs=True.")
+            prefix = out_dir / f"{src_path.stem}_page"
+            subprocess.run(
+                [pdftoppm, "-png", "-r", str(int(dpi)), str(pdf_path), str(prefix)],
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+            )
+            rendered_pages = sorted(str(p) for p in out_dir.glob(f"{src_path.stem}_page-*.png"))
+
+        return {
+            "status": "success",
+            "file_path": str(src_path),
+            "pdf_path": str(pdf_path),
+            "rendered_pages": rendered_pages,
         }
 
