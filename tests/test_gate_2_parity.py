@@ -12,8 +12,8 @@ import tempfile
 from pathlib import Path
 import yaml
 import docx
-import win32com.client
 import pytest
+win32com_client = pytest.importorskip("win32com.client")
 from src.oxml_engine import DocxEngine
 from src.live_engine import LiveWordEngine, com_worker, HAS_COM
 

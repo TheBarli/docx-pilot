@@ -84,7 +84,9 @@ class TestPathAndLockUtilities:
         f = tmp_path / "doc.docx"
         f.write_text("dummy")
         assert paths_match(str(f), str(f))
-        assert paths_match(str(f).upper(), str(f).lower())
+        assert paths_match(str(f), str(tmp_path / "." / "doc.docx"))
+        if __import__("sys").platform == "win32":
+            assert paths_match(str(f).upper(), str(f).lower())
 
     def test_has_word_lock_file(self, tmp_path: Path):
         doc = tmp_path / "report.docx"

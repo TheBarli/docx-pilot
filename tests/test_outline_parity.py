@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any, Generator
 import pytest
-import win32com.client
+win32com_client = pytest.importorskip("win32com.client")
 
 from src.oxml_engine import DocxEngine
 from src.live_engine import LiveWordEngine, com_worker, HAS_COM
