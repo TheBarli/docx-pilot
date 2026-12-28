@@ -1,11 +1,13 @@
 """FastMCP Word DOCX Server.
 
-Exposes 8 consolidated endpoints with 0-based indexing contracts, low-level XML mutations,
-and automatic detection between Live Microsoft Word (COM) and Headless (python-docx/lxml) backends
-for token-efficient Word document manipulation in Antigravity IDE.
+Exposes consolidated endpoints with 0-based indexing contracts, low-level XML mutations,
+and automatic detection between Live Desktop (Microsoft Word COM / LibreOffice Writer UNO)
+and Headless (python-docx/lxml) backends for token-efficient document manipulation.
 """
 
+import datetime
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
@@ -37,8 +39,10 @@ except ImportError:
         ERROR_MESSAGES,
     )
 
-import datetime
-import shutil
+try:
+    from src.live_lo import LiveLibreOfficeEngine
+except ImportError:
+    from live_lo import LiveLibreOfficeEngine
 
 BACKUP_KEEP = 20
 
@@ -82,6 +86,37 @@ def create_backup(file_path: Union[str, Path]) -> Optional[Path]:
     return backup_path
 
 
+def _dispatch_tool(
+    tool_name: str,
+    file_path: str,
+    is_mutation: bool,
+    **kwargs: Any,
+) -> Any:
+    """Route a tool call across Word COM, LibreOffice UNO, and Headless backends."""
+    if is_mutation:
+        create_backup(file_path)
+    backend, live_doc = pick_backend(file_path, tool_name=tool_name, is_mutation=is_mutation)
+    if backend == "live" and live_doc is not None:
+        res = getattr(LiveWordEngine, tool_name)(live_doc, file_path=file_path, **kwargs)
+        tag = "live"
+    elif backend == "live_lo" and live_doc is not None:
+        res = getattr(LiveLibreOfficeEngine, tool_name)(live_doc, file_path=file_path, **kwargs)
+        tag = "live"
+    else:
+        res = getattr(DocxEngine, tool_name)(file_path=file_path, **kwargs)
+        tag = "headless"
+
+    if isinstance(res, str):
+        return f"[backend: {tag}]\n{res}"
+    if isinstance(res, dict):
+        res["backend"] = tag
+        if backend == "live_lo":
+            res["live_engine"] = "libreoffice"
+        elif backend == "live":
+            res["live_engine"] = "word"
+    return res
+
+
 # Initialize FastMCP Server
 mcp = FastMCP("word-docx")
 
@@ -106,23 +141,7 @@ def read_document(
             - "metadata": Core properties (author, title, revision, timestamps).
         table_index: 0-based table index (required when mode="table", e.g. 0 for first table).
     """
-    backend, com_doc = pick_backend(file_path, tool_name="read_document", is_mutation=False)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.read_document(com_doc, file_path, mode=mode, table_index=table_index)
-        if isinstance(res, str):
-            return f"[backend: live]\n{res}"
-        if isinstance(res, dict):
-            res["backend"] = "live"
-            return res
-        return res
-
-    res = DocxEngine.read_document(file_path, mode=mode, table_index=table_index)
-    if isinstance(res, str):
-        return f"[backend: headless]\n{res}"
-    if isinstance(res, dict):
-        res["backend"] = "headless"
-        return res
-    return res
+    return _dispatch_tool("read_document", file_path, is_mutation=False, mode=mode, table_index=table_index)
 
 
 @mcp.tool()
@@ -145,21 +164,13 @@ def compose_document(
             - {"type": "page_break"}
         create_if_missing: If True, creates the document if it doesn't already exist.
     """
-    create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="compose_document", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.compose_document(
-            com_doc,
-            file_path,
-            actions=actions,
-            create_if_missing=create_if_missing,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.compose_document(file_path, actions=actions, create_if_missing=create_if_missing)
-    res["backend"] = "headless"
-    return res
+    return _dispatch_tool(
+        "compose_document",
+        file_path,
+        is_mutation=True,
+        actions=actions,
+        create_if_missing=create_if_missing,
+    )
 
 
 @mcp.tool()
@@ -184,27 +195,14 @@ def mutate_element(
         content: Content dictionary for insertion/replacement (e.g. {"type": "paragraph", "text": "...", "bold": True},
                  or {"type": "heading", "text": "...", "level": 2}, or {"type": "table", "headers": [...], "rows": [...]}).
     """
-    create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="mutate_element", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.mutate_element(
-            com_doc,
-            file_path,
-            target_index=target_index,
-            action=action,
-            content=content,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.mutate_element(
+    return _dispatch_tool(
+        "mutate_element",
         file_path,
+        is_mutation=True,
         target_index=target_index,
         action=action,
         content=content,
     )
-    res["backend"] = "headless"
-    return res
 
 
 @mcp.tool()
@@ -224,29 +222,15 @@ def find_and_replace(
         match_case: If True, performs case-sensitive replacement. Default is True.
         scope: Search scope ("all", "body", "tables", "headers_footers").
     """
-    create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="find_and_replace", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.find_and_replace(
-            com_doc,
-            file_path,
-            find_text=find_text,
-            replace_text=replace_text,
-            match_case=match_case,
-            scope=scope,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.find_and_replace(
+    return _dispatch_tool(
+        "find_and_replace",
         file_path,
+        is_mutation=True,
         find_text=find_text,
         replace_text=replace_text,
         match_case=match_case,
         scope=scope,
     )
-    res["backend"] = "headless"
-    return res
 
 
 @mcp.tool()
@@ -270,24 +254,10 @@ def set_page_layout(
         page_size: Paper size ("letter", "a4", "legal").
         orientation: Page orientation ("portrait", "landscape").
     """
-    create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="set_page_layout", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.set_page_layout(
-            com_doc,
-            file_path=file_path,
-            top_cm=top_cm,
-            bottom_cm=bottom_cm,
-            left_cm=left_cm,
-            right_cm=right_cm,
-            page_size=page_size,
-            orientation=orientation,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.set_page_layout(
-        file_path=file_path,
+    return _dispatch_tool(
+        "set_page_layout",
+        file_path,
+        is_mutation=True,
         top_cm=top_cm,
         bottom_cm=bottom_cm,
         left_cm=left_cm,
@@ -295,8 +265,6 @@ def set_page_layout(
         page_size=page_size,
         orientation=orientation,
     )
-    res["backend"] = "headless"
-    return res
 
 
 @mcp.tool()
@@ -312,23 +280,7 @@ def update_styles(
                        'font', 'size_pt', 'bold', 'color', 'line_spacing', 'space_after_pt',
                        'space_before_pt', 'alignment', 'keep_next'.
     """
-    create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="update_styles", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.update_styles(
-            com_doc,
-            file_path=file_path,
-            styles_config=styles_config,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.update_styles(
-        file_path=file_path,
-        styles_config=styles_config,
-    )
-    res["backend"] = "headless"
-    return res
+    return _dispatch_tool("update_styles", file_path, is_mutation=True, styles_config=styles_config)
 
 
 @mcp.tool()
@@ -356,26 +308,10 @@ def format_table_grid(
         font_name: Optional font name for table text (e.g. 'Times New Roman').
         font_size_pt: Optional font size for table text in points (e.g. 11.0).
     """
-    create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="format_table_grid", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.format_table_grid(
-            com_doc,
-            file_path=file_path,
-            table_indices=table_indices,
-            border_sz=border_sz,
-            border_color=border_color,
-            header_shading=header_shading,
-            cant_split=cant_split,
-            repeat_header=repeat_header,
-            font_name=font_name,
-            font_size_pt=font_size_pt,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.format_table_grid(
-        file_path=file_path,
+    return _dispatch_tool(
+        "format_table_grid",
+        file_path,
+        is_mutation=True,
         table_indices=table_indices,
         border_sz=border_sz,
         border_color=border_color,
@@ -385,8 +321,6 @@ def format_table_grid(
         font_name=font_name,
         font_size_pt=font_size_pt,
     )
-    res["backend"] = "headless"
-    return res
 
 
 @mcp.tool()
@@ -410,25 +344,10 @@ def clean_structure(
         normalize_all_colors_black: Force all font color tags in document.xml to #000000.
         dry_run: If True, calculates and reports cleanable items without modifying document.
     """
-    if not dry_run:
-        create_backup(file_path)
-    backend, com_doc = pick_backend(file_path, tool_name="clean_structure", is_mutation=not dry_run)
-    if backend == "live" and com_doc is not None:
-        res = LiveWordEngine.clean_structure(
-            com_doc,
-            file_path,
-            remove_empty_paragraphs=remove_empty_paragraphs,
-            remove_empty_tables=remove_empty_tables,
-            extract_single_image_tables=extract_single_image_tables,
-            max_consecutive_breaks=max_consecutive_breaks,
-            normalize_all_colors_black=normalize_all_colors_black,
-            dry_run=dry_run,
-        )
-        res["backend"] = "live"
-        return res
-
-    res = DocxEngine.clean_structure(
-        file_path=file_path,
+    return _dispatch_tool(
+        "clean_structure",
+        file_path,
+        is_mutation=not dry_run,
         remove_empty_paragraphs=remove_empty_paragraphs,
         remove_empty_tables=remove_empty_tables,
         extract_single_image_tables=extract_single_image_tables,
@@ -436,8 +355,6 @@ def clean_structure(
         normalize_all_colors_black=normalize_all_colors_black,
         dry_run=dry_run,
     )
-    res["backend"] = "headless"
-    return res
 
 
 @mcp.tool()
@@ -453,12 +370,10 @@ def insert_image(
     col_index: int = 0,
 ) -> Dict[str, Any]:
     """Insert or replace a paragraph or table cell with an embedded image."""
-    backend, com_doc = pick_backend(file_path, tool_name="insert_image", is_mutation=True)
-    if backend == "live" and com_doc is not None:
-        raise LiveWordError(ERROR_MESSAGES["tool_not_yet_live_capable"].format(tool_name="insert_image"))
-    create_backup(file_path)
-    res = DocxEngine.insert_image(
-        file_path=file_path,
+    return _dispatch_tool(
+        "insert_image",
+        file_path,
+        is_mutation=True,
         target_index=target_index,
         image_path=image_path,
         width_inches=width_inches,
@@ -468,8 +383,6 @@ def insert_image(
         row_index=row_index,
         col_index=col_index,
     )
-    res["backend"] = "headless"
-    return res
 
 
 @mcp.tool()
@@ -479,10 +392,22 @@ def export_pdf(
     render_pngs: bool = False,
     dpi: int = 150,
 ) -> Dict[str, Any]:
-    """Export a Word document to PDF via LibreOffice headless and optionally render page PNGs."""
-    backend, com_doc = pick_backend(file_path, tool_name="export_pdf", is_mutation=False)
-    if backend == "live" and com_doc is not None:
+    """Export a Word document to PDF via LibreOffice (live buffer or headless) and optionally render PNGs."""
+    backend, live_doc = pick_backend(file_path, tool_name="export_pdf", is_mutation=False)
+    if backend == "live" and live_doc is not None:
         raise LiveWordError(ERROR_MESSAGES["tool_not_yet_live_capable"].format(tool_name="export_pdf"))
+    if backend == "live_lo" and live_doc is not None:
+        res = LiveLibreOfficeEngine.export_pdf(
+            live_doc,
+            file_path=file_path,
+            output_dir=output_dir,
+            render_pngs=render_pngs,
+            dpi=dpi,
+        )
+        res["backend"] = "live"
+        res["live_engine"] = "libreoffice"
+        return res
+
     res = DocxEngine.export_pdf(
         file_path=file_path,
         output_dir=output_dir,
