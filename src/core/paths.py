@@ -3,7 +3,8 @@
 import os
 import sys
 from pathlib import Path
-from typing import Union
+from typing import Optional, Union
+from urllib.parse import unquote, urlparse
 
 from src.core.constants import PROJECT_ROOT
 
@@ -49,6 +50,42 @@ def paths_match(path1: Union[str, Path], path2: Union[str, Path]) -> bool:
         except Exception:
             pass
     return False
+
+
+def has_word_lock_file(file_path: Union[str, Path]) -> bool:
+    """Check if Word (~$...) or LibreOffice (.~lock...#) has generated a lock file."""
+    try:
+        p = Path(file_path).resolve()
+        parent = p.parent
+        if not parent.exists():
+            return False
+        name = p.name
+        candidates = [f"~${name}", f".~lock.{name}#"]
+        if len(name) > 2:
+            candidates.append(f"~${name[2:]}")
+        if len(name) > 1:
+            candidates.append(f"~${name[1:]}")
+        for c in candidates:
+            if (parent / c).exists():
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def uno_url_to_path(url: str) -> Optional[str]:
+    """Convert a LibreOffice file:// URL to a local filesystem path."""
+    if not url:
+        return None
+    try:
+        import uno  # type: ignore
+        return uno.fileUrlToSystemPath(url)
+    except Exception:
+        pass
+    parsed = urlparse(url)
+    if parsed.scheme != "file":
+        return None
+    return unquote(parsed.path)
 
 
 def normalize_path(file_path: str) -> Path:
