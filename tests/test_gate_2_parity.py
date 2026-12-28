@@ -12,8 +12,8 @@ import tempfile
 from pathlib import Path
 import yaml
 import docx
-import win32com.client
 import pytest
+win32com_client = pytest.importorskip("win32com.client")
 from src.oxml_engine import DocxEngine
 from src.live_engine import LiveWordEngine, com_worker, HAS_COM
 
@@ -27,7 +27,7 @@ def _is_word_active() -> bool:
     try:
         def _check():
             try:
-                app = win32com.client.GetActiveObject("Word.Application")
+                app = win32com_client.GetActiveObject("Word.Application")
                 return app is not None
             except Exception:
                 return False
@@ -103,7 +103,7 @@ def run_pipeline_headless(file_path: str, preset: dict) -> dict:
 def run_pipeline_live(file_path: str, preset: dict) -> dict:
     """Run academic-id pipeline via live LiveWordEngine attached to Word COM."""
     def _execute():
-        app = win32com.client.GetActiveObject("Word.Application")
+        app = win32com_client.GetActiveObject("Word.Application")
         wdoc = app.Documents.Open(str(file_path))
         try:
             layout = preset.get("layout", {})

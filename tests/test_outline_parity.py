@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any, Generator
 import pytest
-import win32com.client
+win32com_client = pytest.importorskip("win32com.client")
 
 from src.oxml_engine import DocxEngine
 from src.live_engine import LiveWordEngine, com_worker, HAS_COM
@@ -20,7 +20,7 @@ def _is_word_active() -> bool:
     try:
         def _check():
             try:
-                app = win32com.client.GetActiveObject("Word.Application")
+                app = win32com_client.GetActiveObject("Word.Application")
                 return app is not None
             except Exception:
                 return False
@@ -58,7 +58,7 @@ def test_outline_parity_short_document(tmp_path: Path):
     headless_out = DocxEngine.read_document(str(test_file), mode="outline")
 
     def _live():
-        app = win32com.client.GetActiveObject("Word.Application")
+        app = win32com_client.GetActiveObject("Word.Application")
         wdoc = app.Documents.Open(str(test_file))
         try:
             return LiveWordEngine.read_document(wdoc, str(test_file), mode="outline")
@@ -96,7 +96,7 @@ def test_outline_parity_large_document(tmp_path: Path):
     headless_out = DocxEngine.read_document(str(test_file), mode="outline")
 
     def _live():
-        app = win32com.client.GetActiveObject("Word.Application")
+        app = win32com_client.GetActiveObject("Word.Application")
         wdoc = app.Documents.Open(str(test_file))
         try:
             return LiveWordEngine.read_document(wdoc, str(test_file), mode="outline")
@@ -126,7 +126,7 @@ def test_outline_parity_tracked_deletion(tmp_path: Path):
     DocxEngine.compose_document(str(test_file), actions, create_if_missing=True)
 
     def _delete_and_read():
-        app = win32com.client.GetActiveObject("Word.Application")
+        app = win32com_client.GetActiveObject("Word.Application")
         wdoc = app.Documents.Open(str(test_file))
         try:
             # Delete paragraph [p:2] (which is COM Paragraphs.Item(3))
@@ -166,7 +166,7 @@ def test_outline_performance_1000_paragraphs(tmp_path: Path):
     DocxEngine.compose_document(str(test_file), actions, create_if_missing=True)
 
     def _measure():
-        app = win32com.client.GetActiveObject("Word.Application")
+        app = win32com_client.GetActiveObject("Word.Application")
         wdoc = app.Documents.Open(str(test_file))
         try:
             timings = []
