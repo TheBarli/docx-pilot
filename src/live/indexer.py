@@ -44,6 +44,7 @@ def _build_visible_map(doc: Any) -> Dict[str, Any]:
         return {"indices": [], "deleted_spans": {}}
 
     table_p_set = set()
+    table_positions: List[tuple] = []
     try:
         tables = doc.Tables
         tbl_count = tables.Count
@@ -52,10 +53,11 @@ def _build_visible_map(doc: Any) -> Dict[str, Any]:
                 tr = tables.Item(idx).Range
                 p_start = doc.Range(0, tr.Start).Paragraphs.Count + 1
                 cnt = tr.Paragraphs.Count
+                table_positions.append((p_start, idx))
                 for p_i in range(p_start, p_start + cnt):
                     table_p_set.add(p_i)
             except Exception:
-                pass
+                table_positions.append((float("inf"), idx))
     except Exception:
         pass
 
@@ -82,6 +84,7 @@ def _build_visible_map(doc: Any) -> Dict[str, Any]:
     return {
         "indices": visible_indices,
         "deleted_spans": {},
+        "table_positions": table_positions,
     }
 
 
