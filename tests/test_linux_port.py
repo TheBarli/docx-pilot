@@ -82,16 +82,22 @@ def test_insert_image_replaces_table_placeholder(tmp_path: Path):
     assert loaded.tables[0].cell(0, 0).text.strip() == ""
 
 
-def test_server_new_tools_reject_live_mode(tmp_path: Path, monkeypatch):
+def test_server_export_pdf_rejects_word_live_and_insert_image_dispatches_live(tmp_path: Path, monkeypatch):
     doc_path = tmp_path / "open_in_word.docx"
     img_path = tmp_path / "capture.png"
     _write_tiny_png(img_path)
     DocxEngine.compose_document(str(doc_path), [{"type": "paragraph", "text": "Placeholder"}])
 
     monkeypatch.setattr(server, "pick_backend", lambda *args, **kwargs: ("live", object()))
+    monkeypatch.setattr(
+        server.LiveWordEngine,
+        "insert_image",
+        staticmethod(lambda *args, **kwargs: {"status": "success", "action": "replace"}),
+    )
 
-    with pytest.raises(LiveWordError, match="insert_image"):
-        server.insert_image(file_path=str(doc_path), target_index=0, image_path=str(img_path))
+    res = server.insert_image(file_path=str(doc_path), target_index=0, image_path=str(img_path))
+    assert res["backend"] == "live"
+    assert res["live_engine"] == "word"
 
     with pytest.raises(LiveWordError, match="export_pdf"):
         server.export_pdf(file_path=str(doc_path))

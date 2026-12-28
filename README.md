@@ -9,9 +9,10 @@ Featuring a **transparent dual-backend architecture**, `docx-pilot` automaticall
 ## Highlights
 
 * **Consolidated 8-Tool Architecture**: Covers the full document manipulation lifecycle—outline/full inspection, batch generation, surgical XML DOM mutation, global/scoped find-and-replace, section-level page layout, ECMA-376 style configuration, table grid normalization, and automated structural hygiene.
-* **Transparent Dual-Backend (Live COM + Headless)**:
-  * **Live Backend (`LiveWordEngine`)**: Attaches via Windows COM (`pywin32`) to the active Microsoft Word desktop session. Live edits appear on screen in ~1 second. Content edits are logged under Word's native Track Changes, and multi-step tool calls are coalesced into single-step `Ctrl + Z` undo records (`UndoRecord`).
-  * **Headless Backend (`DocxEngine`)**: Operates statically on disk via `python-docx` and `lxml` with strict ECMA-376 XML child element ordering. Operates without requiring Microsoft Word installed or running.
+* **Transparent Multi-Backend (Live Word COM + Live LibreOffice UNO + Headless)**:
+  * **Live Word Backend (`LiveWordEngine`)**: Attaches via Windows COM (`pywin32`) to the active Microsoft Word desktop session. Live edits appear on screen in ~1 second. Content edits are logged under Word's native Track Changes, and multi-step tool calls are coalesced into single-step `Ctrl + Z` undo records (`UndoRecord`).
+  * **Live LibreOffice Backend (`LiveLibreOfficeEngine`)**: Attaches via PyUNO (`uno`) to an active LibreOffice Writer session started with UNO socket support (`scripts/lo-live.sh`). Provides matching Track Changes (`RecordChanges`) and single-step `Ctrl + Z` (`UndoManager`), plus live `insert_image`.
+  * **Headless Backend (`DocxEngine`)**: Operates statically on disk via `python-docx` and `lxml` with strict ECMA-376 XML child element ordering. Operates without requiring Word or LibreOffice running.
 * **COM Concurrency & Safety Nets**: Dedicated single-threaded worker (`ComWorker`) with interactive desktop thread binding, 20s timeout against modal dialogs, poisoned-state fast-failing, and best-effort lock-file detection (`~$*`).
 * **Automatic Safety Backups**: Creates timestamped pre-mutation backups in `documents/.backups/` before any write operation, retaining the latest 20 revisions per file stem.
 * **Strict 0-Based Coordinate Indexing**: All paragraph (`[p:N]`), table (`[table:N]`), row, and column identifiers strictly use 0-based indexing to eliminate LLM off-by-one hallucinations.
@@ -80,12 +81,10 @@ Tool Invocation (file_path)
    pick_backend()
    ├── 1. Env WORD_BACKEND == "headless" ────────────────────────► Headless
    │      (WORD_BACKEND="live" forces live; raises if not open)
-   ├── 2. pywin32 missing OR Word inactive ──► Check lock file ──► Headless (or reject mutating)
-   ├── 3. Document found in Word.Application.Documents ──────────► Live COM
-   ├── 4. Document in ProtectedViewWindows ──────────────────────► Raise LiveWordError
-   ├── 5. Document is Cloud-Hosted (OneDrive/SharePoint URL) ────► Raise LiveWordError
-   ├── 6. Word lock file found (~$*.docx) but unattached ────────► Reject mutating / Headless read
-   └── 7. Default fallback ──────────────────────────────────────► Headless
+   ├── 2. Windows + Word COM document matched ───────────────────► Live COM (Word)
+   ├── 3. LibreOffice UNO listener + Writer document matched ────► Live UNO (LibreOffice)
+   ├── 4. Lock file found (~$* or .~lock.*#) but unattached ─────► Reject mutating / Headless read
+   └── 5. Default fallback ──────────────────────────────────────► Headless
 ```
 
 ### Response Contract
@@ -254,12 +253,29 @@ When formatting a document according to a preset, execute tools in this sequence
 
 ---
 
+### 9. `insert_image`
+Embeds an inline image into a target body paragraph (`replace`, `insert_before`, `insert_after`) or table cell across Headless, Live Word COM, and Live LibreOffice UNO backends.
+
+### 10. `export_pdf`
+Exports a `.docx` to PDF via LibreOffice (`storeToURL` directly from the live buffer when open in LibreOffice UNO, or `soffice --headless --convert-to pdf` when closed; guarded when open in Microsoft Word) and optionally renders page PNGs via `pdftoppm`.
+
+---
+
 ## Environment Variables
 
 | Variable | Values / Default | Effect |
 |:---|:---|:---|
-| `WORD_BACKEND` | `auto` (default), `live`, `headless` | Controls backend routing. When set to `live`, raises `LiveWordError` if the document is not currently open in Word. |
-| `LIVE_CALL_TIMEOUT` | seconds, default `20` | Per-call COM timeout before marking the worker poisoned to protect against frozen modal dialogs. |
+| `WORD_BACKEND` | `auto` (default), `live`, `headless` | Controls backend routing. When set to `live`, raises `LiveWordError` if the document is not currently open in Word or LibreOffice UNO. |
+| `LIVE_CALL_TIMEOUT` | seconds, default `20` | Per-call COM/UNO timeout before marking the worker poisoned to protect against frozen modal dialogs. |
+| `LO_UNO_HOST` | hostname/IP, default `127.0.0.1` | Host used to attach to LibreOffice Writer UNO socket. |
+| `LO_UNO_PORT` | port, default `2002` | Port used to attach to LibreOffice Writer UNO socket (matches `scripts/lo-live.sh`). |
+| `LO_UNO_URL` | full `uno:...` connection string | Overrides `LO_UNO_HOST` and `LO_UNO_PORT` with a custom UNO connection URL. |
+
+### Launching LibreOffice for Live Editing (Linux)
+Start LibreOffice Writer with the UNO listener enabled before opening your `.docx`:
+```bash
+./scripts/lo-live.sh path/to/document.docx
+```
 
 ---
 

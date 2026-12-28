@@ -33,11 +33,24 @@ ERROR_MESSAGES: Dict[str, str] = {
         "Please check Microsoft Word and dismiss any open dialogs."
     ),
     "not_open_in_word": (
-        "WORD_BACKEND is set to 'live', but the document '{file_name}' is not currently open in Microsoft Word."
+        "WORD_BACKEND is set to 'live', but the document '{file_name}' is not currently open in Microsoft Word or LibreOffice Writer."
+    ),
+    "lo_read_only": (
+        "The document '{file_name}' is read-only in LibreOffice Writer. "
+        "Please enable editing or save a writable copy."
+    ),
+    "lo_modal_dialog_or_timeout": (
+        "LibreOffice Writer may be waiting on a modal dialog or is not responding "
+        "(call timed out after {timeout}s). Please check LibreOffice and dismiss any open dialogs."
+    ),
+    "lo_worker_poisoned": (
+        "An earlier LibreOffice operation has not returned; LibreOffice is probably still blocked by a modal dialog. "
+        "Please check LibreOffice and dismiss any open dialogs."
     ),
     "lock_file_cannot_attach": (
         "The document '{file_name}' appears to be open in Microsoft Word or LibreOffice Writer (lock file found), "
-        "but could not be attached via COM. Close the editor or remove a stale lock file before mutating."
+        "but could not be attached via COM/UNO. Close the editor, launch LibreOffice via scripts/lo-live.sh, "
+        "or remove a stale lock file before mutating."
     ),
     "tool_not_yet_live_capable": (
         "Tool '{tool_name}' is not yet live-capable in this phase. "
