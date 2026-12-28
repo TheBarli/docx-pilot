@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.constants import OUTLINE_LINE_LIMIT
 from src.live.indexer import _build_visible_map
+from src.live.outline_xml import try_build_outline_from_word_openxml
 from src.live.worker import com_worker
 
 
@@ -23,6 +24,11 @@ class ReadTools:
         """Read and inspect open Word document structure and content."""
         def _read() -> Union[str, Dict[str, Any]]:
             path = Path(file_path)
+            if mode == "outline":
+                fast_outline = try_build_outline_from_word_openxml(doc, path)
+                if fast_outline is not None:
+                    return fast_outline
+
             vmap = _build_visible_map(doc)
             body_indices = vmap["indices"]
             tables = doc.Tables
@@ -88,15 +94,16 @@ class ReadTools:
                     "### Structural Elements (0-based indices):",
                 ]
 
-                # Map table positions (1-based COM paragraph index where table starts)
-                tbl_positions = []
-                for t_idx in range(1, num_tables + 1):
-                    try:
-                        tr = tables.Item(t_idx).Range
-                        p_start = doc.Range(0, tr.Start).Paragraphs.Count + 1
-                        tbl_positions.append((p_start, t_idx))
-                    except Exception:
-                        tbl_positions.append((float("inf"), t_idx))
+                # Reuse table positions already computed in _build_visible_map
+                tbl_positions = vmap.get("table_positions", [])
+                if not tbl_positions and num_tables > 0:
+                    for t_idx in range(1, num_tables + 1):
+                        try:
+                            tr = tables.Item(t_idx).Range
+                            p_start = doc.Range(0, tr.Start).Paragraphs.Count + 1
+                            tbl_positions.append((p_start, t_idx))
+                        except Exception:
+                            tbl_positions.append((float("inf"), t_idx))
 
                 # Combine body paragraphs and tables into a single document-order list
                 elements = []
