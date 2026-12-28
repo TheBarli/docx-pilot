@@ -354,3 +354,48 @@ def test_live_clean_structure_dry_run_and_execution(live_doc):
     assert res_real["dry_run"] is False
     assert res_real["empty_paragraphs_removed"] >= 1
 
+
+def test_live_insert_image(live_doc, tmp_path: Path):
+    import struct
+    import zlib
+
+    test_file, com_doc = live_doc
+    img_path = (tmp_path / "win_live_img.png").resolve()
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    raw = b"".join(b"\x00" + (b"\x20\x80\xe0" * 16) for _ in range(8))
+    ihdr = struct.pack(">IIBBBBB", 16, 8, 8, 2, 0, 0, 0)
+    img_path.write_bytes(b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", zlib.compress(raw)) + _chunk(b"IEND", b""))
+
+    res_p = LiveWordEngine.insert_image(
+        com_doc,
+        test_file,
+        target_index=1,
+        image_path=str(img_path),
+        width_inches=3.0,
+        mode="replace",
+        align="center",
+    )
+    assert res_p["status"] == "success"
+    assert res_p["action"] == "replace"
+
+    res_t = LiveWordEngine.insert_image(
+        com_doc,
+        test_file,
+        image_path=str(img_path),
+        width_inches=2.0,
+        table_index=0,
+        row_index=1,
+        col_index=0,
+    )
+    assert res_t["status"] == "success"
+    assert res_t["action"] == "replace_table_cell"
+
+    def _count_shapes():
+        return com_doc.InlineShapes.Count
+
+    assert com_worker.run(_count_shapes) >= 2
+
