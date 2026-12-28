@@ -19,7 +19,7 @@ from docx.text.paragraph import Paragraph
 from lxml import etree
 
 from src.core.paths import normalize_path
-from src.headless.xml_helpers import get_or_create_document
+from src.headless.xml_helpers import get_or_create_document, populate_paragraph_with_image
 
 
 class EditTools:
@@ -98,6 +98,19 @@ class EditTools:
 
                 executed.append(f"#{idx} Added Table ({total_rows}x{total_cols})")
 
+            elif act_type == "image":
+                img_path = act.get("image_path") or act.get("path")
+                if not img_path:
+                    raise ValueError(f"Image action at index {idx} requires 'image_path'")
+                p = doc.add_paragraph()
+                populate_paragraph_with_image(
+                    p,
+                    img_path,
+                    width_inches=act.get("width_inches", 6.0),
+                    align=act.get("align", "center"),
+                )
+                executed.append(f"#{idx} Added Image: {Path(img_path).name}")
+
             elif act_type == "page_break":
                 doc.add_page_break()
                 executed.append(f"#{idx} Added Page Break")
@@ -163,6 +176,25 @@ class EditTools:
             }
 
         elif action == "replace":
+            if c_type == "image":
+                img_path = content.get("image_path") or content.get("path")
+                if not img_path:
+                    raise ValueError("Image content requires 'image_path'")
+                img_p = populate_paragraph_with_image(
+                    target_p,
+                    img_path,
+                    width_inches=content.get("width_inches", 6.0),
+                    align=content.get("align", "center"),
+                )
+                doc.save(str(path))
+                return {
+                    "status": "success",
+                    "action": "replace",
+                    "target_index": target_index,
+                    "file_path": str(path),
+                    "image_path": str(img_p),
+                }
+
             new_text = content.get("text", "")
             target_p.text = new_text
             if "style" in content:
@@ -223,6 +255,22 @@ class EditTools:
                 text = content.get("text", "")
                 level = int(content.get("level", 1))
                 temp_p = doc.add_heading(text, level=level)
+                if action == "insert_before":
+                    target_p._p.addprevious(temp_p._p)
+                else:
+                    target_p._p.addnext(temp_p._p)
+
+            elif c_type == "image":
+                img_path = content.get("image_path") or content.get("path")
+                if not img_path:
+                    raise ValueError("Image content requires 'image_path'")
+                temp_p = doc.add_paragraph()
+                populate_paragraph_with_image(
+                    temp_p,
+                    img_path,
+                    width_inches=content.get("width_inches", 6.0),
+                    align=content.get("align", "center"),
+                )
                 if action == "insert_before":
                     target_p._p.addprevious(temp_p._p)
                 else:
