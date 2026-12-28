@@ -102,6 +102,7 @@ class FormatTools:
                 "center": 1,    # wdAlignParagraphCenter
                 "right": 2,     # wdAlignParagraphRight
                 "justify": 3,   # wdAlignParagraphJustify
+                "both": 3,      # wdAlignParagraphJustify
             }
 
             with live_call(doc, "update_styles", f"{len(styles_config)} styles"):
