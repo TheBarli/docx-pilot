@@ -19,14 +19,14 @@ except ImportError:
 
 
 def has_word_lock_file(file_path: Union[str, Path]) -> bool:
-    """Check if Word has generated a temporary owner lock file (~$...) in the directory."""
+    """Check if Word (~$...) or LibreOffice (.~lock...#) has generated a lock file."""
     try:
         p = Path(file_path).resolve()
         parent = p.parent
         if not parent.exists():
             return False
         name = p.name
-        candidates = [f"~${name}"]
+        candidates = [f"~${name}", f".~lock.{name}#"]
         if len(name) > 2:
             candidates.append(f"~${name[2:]}")
         if len(name) > 1:

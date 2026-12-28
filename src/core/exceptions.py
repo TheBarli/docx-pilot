@@ -36,9 +36,8 @@ ERROR_MESSAGES: Dict[str, str] = {
         "WORD_BACKEND is set to 'live', but the document '{file_name}' is not currently open in Microsoft Word."
     ),
     "lock_file_cannot_attach": (
-        "The document '{file_name}' appears to be open in Word (lock file found), "
-        "but could not be attached via COM. Word may be running elevated (as Administrator), "
-        "in a different session, or the lock file is stale. Please close Word or verify the lock."
+        "The document '{file_name}' appears to be open in Microsoft Word or LibreOffice Writer (lock file found), "
+        "but could not be attached via COM. Close the editor or remove a stale lock file before mutating."
     ),
     "tool_not_yet_live_capable": (
         "Tool '{tool_name}' is not yet live-capable in this phase. "
