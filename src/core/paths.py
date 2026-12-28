@@ -4,7 +4,8 @@ import os
 import sys
 from pathlib import Path
 from typing import Optional, Union
-from urllib.parse import unquote, urlparse
+from urllib.parse import urlparse
+from urllib.request import url2pathname
 
 from src.core.constants import PROJECT_ROOT
 
@@ -85,7 +86,9 @@ def uno_url_to_path(url: str) -> Optional[str]:
     parsed = urlparse(url)
     if parsed.scheme != "file":
         return None
-    return unquote(parsed.path)
+    if parsed.netloc and parsed.netloc.lower() != "localhost":
+        return url2pathname(f"//{parsed.netloc}{parsed.path}")
+    return url2pathname(parsed.path)
 
 
 def normalize_path(file_path: str) -> Path:
