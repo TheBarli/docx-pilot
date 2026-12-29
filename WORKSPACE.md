@@ -12,7 +12,7 @@ Standard automated `.docx` workflows suffer from three common issues in LLM-assi
 3. **OpenXML Schema Corruption**: Unordered XML mutations violate ECMA-376 child sequence rules and trigger Word repair dialogs.
 
 docx-pilot addresses these with four pillars:
-- **Consolidated 10-Tool API**: Read, batch compose, surgical mutation, find-and-replace, page layout, styles, table formatting, structural hygiene, image insertion, and PDF/PNG export.
+- **Consolidated 11-Tool API**: Read (`outline`, `full` with pagination, `table`, `metadata`, `search`, `comments`), batch compose, surgical mutation, find-and-replace, page layout, headers/footers & page numbers, styles, table formatting (incl. `col_widths`), structural hygiene, image insertion, and PDF/PNG export.
 - **Strict 0-Based Indexing**: Paragraphs (`[p:0]`, `[p:1]`) and top-level tables (`[table:0]`) use consistent 0-based coordinates across inspection and mutation tools.
 - **ECMA-376 Safe OpenXML**: Direct `lxml` manipulation with enforced child ordering (`STYLE_ORDER`, `PPR_ORDER`, `RPR_ORDER`) and namespace-aware content guards (`W_NS`, `M_NS`, `MC_NS`).
 - **Transparent Multi-Backend Routing**: Automatically attaches to an open document in Microsoft Word (Windows COM) or LibreOffice Writer (PyUNO), or falls back to headless OpenXML on closed files. It never auto-launches Word or LibreOffice.
@@ -202,12 +202,18 @@ Runs FastMCP over `stdio`, anchors `cwd` to `PROJECT_ROOT`, routes calls via `pi
 
 Workspace MCP registration lives in [`.agents/mcp_config.json`](.agents/mcp_config.json). Python version is pinned to **3.11.9** via [`.python-version`](.python-version) (also tested on Linux Python 3.15 with system PyUNO via `venv --system-site-packages`).
 
+### Packaging Layout (`src/docx_pilot/`) & `0.1.x` Shims
+Core code lives under `src/docx_pilot/` (installed via `pyproject.toml`, exposing the `docx-pilot` console script). Thin forwarding shims remain at `src/server.py`, `src/oxml_engine.py`, and `src/live_engine.py` for `0.1.x` compatibility (emitting `DeprecationWarning`, scheduled for removal in `0.2.0`).
+
 ### Environment Variables
 
 | Variable | Values / Default | Purpose |
 |----------|------------------|---------|
 | `WORD_BACKEND` | `auto` (default), `live`, `headless` | Backend routing mode. `live` errors if the file is not open in Word or LibreOffice. |
+| `DOCX_PILOT_WORKSPACE` | optional directory | Base directory for resolving relative paths. Without it, relative paths raise `ValueError`. |
+| `DOCX_PILOT_BACKUP_DIR` | optional directory | Override backup location outside `documents/` (filenames include an 8-char path hash to prevent collisions). |
 | `LIVE_CALL_TIMEOUT` | seconds, default `20` | Per-call worker timeout before entering poisoned state. |
+| `LIVE_EXPORT_TIMEOUT` | seconds, default `120` | Timeout for live Word COM and LibreOffice PyUNO PDF exports. |
 | `LO_UNO_URL` | optional UNO URL | Explicit LibreOffice UNO connection string. |
 | `LO_UNO_HOST` | default `127.0.0.1` | LibreOffice UNO listener host. |
 | `LO_UNO_PORT` | default `2002` | LibreOffice UNO listener port. |

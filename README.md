@@ -72,6 +72,8 @@ docx-pilot/
 └── WORKSPACE.md                            # Architecture guide
 ```
 
+> **Package install (0.1.0+):** `pip install -e ".[dev]"` (or `uvx --from git+https://github.com/TheBarli/docx-pilot.git docx-pilot` for headless/Word COM — note `uvx` isolated environments do not include system PyUNO). Existing `python src/server.py` configs remain supported during `0.1.x` via a deprecated forwarding shim (removed in `0.2.0`).
+
 ---
 
 ## Multi-Backend Architecture & Routing
