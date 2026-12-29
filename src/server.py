@@ -280,8 +280,9 @@ def format_table_grid(
     font_name: Optional[str] = "Times New Roman",
     font_size_pt: Optional[float] = 11.0,
     cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
+    col_widths: Optional[List[float]] = None,
 ) -> Dict[str, Any]:
-    """Normalizes table borders, row pagination properties, header shading, and cell padding.
+    """Normalizes table borders, row pagination properties, header shading, cell padding, and optional col_widths (cm).
 
     Parameters:
         file_path: Path to the .docx file.
@@ -294,6 +295,7 @@ def format_table_grid(
         font_name: Optional font name for table text (e.g. 'Times New Roman').
         font_size_pt: Optional font size for table text in points (e.g. 11.0).
         cell_alignment: Optional paragraph alignment for table cells ('left', 'center', 'right', 'justify', 'both').
+        col_widths: Optional list of column widths in centimeters (fails fast if any targeted table column count mismatches).
     """
     return _dispatch_tool(
         "format_table_grid",
@@ -308,6 +310,7 @@ def format_table_grid(
         font_name=font_name,
         font_size_pt=font_size_pt,
         cell_alignment=cell_alignment,
+        col_widths=col_widths,
     )
 
 

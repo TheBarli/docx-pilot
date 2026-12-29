@@ -11,6 +11,7 @@ from lxml import etree
 
 from src.core.constants import W_NS
 from src.core.paths import normalize_path
+from src.core.table_helpers import cm_to_twips, validate_col_widths
 from src.headless.xml_helpers import apply_cell_alignment
 
 
@@ -29,8 +30,9 @@ class TableTools:
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
         cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
+        col_widths: Optional[List[float]] = None,
     ) -> Dict[str, Any]:
-        """Normalize table borders, row pagination properties, header shading, and cell padding."""
+        """Normalize table borders, row pagination properties, header shading, cell padding, and optional col_widths (cm)."""
         path = normalize_path(file_path)
         if not path.exists():
             raise FileNotFoundError(f"File not found: {path}")
@@ -45,6 +47,29 @@ class TableTools:
             tables = body.findall("w:tbl", namespaces={"w": W_NS}) if body is not None else []
 
             target_indices = table_indices if table_indices is not None else list(range(len(tables)))
+            validated_widths: Optional[List[float]] = None
+            twip_widths: List[int] = []
+            if col_widths is not None:
+                counts = []
+                for idx in target_indices:
+                    if 0 <= idx < len(tables):
+                        t_el = tables[idx]
+                        grid_el = t_el.find("w:tblGrid", namespaces={"w": W_NS})
+                        grid_cols = grid_el.findall("w:gridCol", namespaces={"w": W_NS}) if grid_el is not None else []
+                        if grid_cols:
+                            col_cnt = len(grid_cols)
+                        else:
+                            col_cnt = 0
+                            for r_el in t_el.findall("w:tr", namespaces={"w": W_NS}):
+                                r_span = 0
+                                for c_el in r_el.findall("w:tc", namespaces={"w": W_NS}):
+                                    gs = c_el.find("w:tcPr/w:gridSpan", namespaces={"w": W_NS})
+                                    r_span += int(gs.attrib.get(f"{{{W_NS}}}val", "1")) if gs is not None else 1
+                                col_cnt = max(col_cnt, r_span)
+                        counts.append((idx, col_cnt))
+                validated_widths = validate_col_widths(col_widths, counts)
+                twip_widths = [cm_to_twips(w) for w in validated_widths]
+
             formatted_count = 0
 
             for idx in target_indices:
@@ -81,6 +106,26 @@ class TableTools:
                     m_el.attrib[f"{{{W_NS}}}w"] = m_val
                     m_el.attrib[f"{{{W_NS}}}type"] = "dxa"
 
+                if twip_widths:
+                    for old_w in tblPr.findall("w:tblW", namespaces={"w": W_NS}):
+                        tblPr.remove(old_w)
+                    tbl_w = etree.SubElement(tblPr, f"{{{W_NS}}}tblW")
+                    tbl_w.attrib[f"{{{W_NS}}}w"] = str(sum(twip_widths))
+                    tbl_w.attrib[f"{{{W_NS}}}type"] = "dxa"
+                    for old_l in tblPr.findall("w:tblLayout", namespaces={"w": W_NS}):
+                        tblPr.remove(old_l)
+                    tbl_layout = etree.SubElement(tblPr, f"{{{W_NS}}}tblLayout")
+                    tbl_layout.attrib[f"{{{W_NS}}}type"] = "fixed"
+
+                    old_grid = tbl.find("w:tblGrid", namespaces={"w": W_NS})
+                    if old_grid is not None:
+                        tbl.remove(old_grid)
+                    new_grid = etree.Element(f"{{{W_NS}}}tblGrid")
+                    for tw in twip_widths:
+                        gc = etree.SubElement(new_grid, f"{{{W_NS}}}gridCol")
+                        gc.attrib[f"{{{W_NS}}}w"] = str(tw)
+                    tblPr.addnext(new_grid)
+
                 rows = tbl.findall("w:tr", namespaces={"w": W_NS})
                 for r_idx, row in enumerate(rows):
                     trPr = row.find("w:trPr", namespaces={"w": W_NS})
@@ -95,11 +140,24 @@ class TableTools:
                         if trPr.find("w:tblHeader", namespaces={"w": W_NS}) is None:
                             etree.SubElement(trPr, f"{{{W_NS}}}tblHeader")
 
+                    col_cursor = 0
                     for cell in row.findall("w:tc", namespaces={"w": W_NS}):
                         tcPr = cell.find("w:tcPr", namespaces={"w": W_NS})
                         if tcPr is None:
                             tcPr = etree.Element(f"{{{W_NS}}}tcPr")
                             cell.insert(0, tcPr)
+
+                        if twip_widths:
+                            gs = tcPr.find("w:gridSpan", namespaces={"w": W_NS})
+                            span = int(gs.attrib.get(f"{{{W_NS}}}val", "1")) if gs is not None else 1
+                            span_tw = sum(twip_widths[col_cursor : col_cursor + span])
+                            col_cursor += span
+                            if span_tw > 0:
+                                tcw = tcPr.find("w:tcW", namespaces={"w": W_NS})
+                                if tcw is None:
+                                    tcw = etree.SubElement(tcPr, f"{{{W_NS}}}tcW")
+                                tcw.attrib[f"{{{W_NS}}}w"] = str(span_tw)
+                                tcw.attrib[f"{{{W_NS}}}type"] = "dxa"
 
                         shd = tcPr.find("w:shd", namespaces={"w": W_NS})
                         if shd is None:

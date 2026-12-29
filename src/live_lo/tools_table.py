@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
+from src.core.table_helpers import col_widths_to_relative_separators, validate_col_widths
 from src.live_lo.indexer import _build_visible_map
 from src.live_lo.tools_format import _hex_to_rgb, _pt_to_100mm
 from src.live_lo.undo import live_call
@@ -43,8 +44,9 @@ class TableTools:
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
         cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
+        col_widths: Optional[List[float]] = None,
     ) -> Dict[str, Any]:
-        """Normalize borders, header shading, pagination, and font for UNO TextTables."""
+        """Normalize borders, header shading, pagination, font, and optional col_widths (cm) for UNO TextTables."""
         def _format() -> Dict[str, Any]:
             from com.sun.star.style.ParagraphAdjust import BLOCK, CENTER, LEFT, RIGHT  # type: ignore
             from com.sun.star.table import BorderLine2  # type: ignore
@@ -57,6 +59,16 @@ class TableTools:
             tables = vmap["tables"]
             total_tables = len(tables)
             target_indices = table_indices if table_indices is not None else list(range(total_tables))
+
+            validated_widths: Optional[List[float]] = None
+            if col_widths is not None:
+                counts = [
+                    (idx, int(tables[idx].getColumns().getCount()))
+                    for idx in target_indices
+                    if 0 <= idx < total_tables
+                ]
+                validated_widths = validate_col_widths(col_widths, counts)
+
             formatted_count = 0
 
             rgb_border = _hex_to_rgb(border_color) or 0
@@ -99,6 +111,21 @@ class TableTools:
                         tbl.HeaderRowCount = 1 if repeat_header else 0
                     except Exception:
                         pass
+
+                    if validated_widths:
+                        seps = list(tbl.TableColumnSeparators)
+                        if len(seps) != len(validated_widths) - 1:
+                            raise ValueError(
+                                f"Table [table:{idx}] has {len(seps)} column separators (likely merged cells); "
+                                f"cannot apply {len(validated_widths)} col_widths."
+                            )
+                        tbl.IsWidthRelative = False
+                        tbl.Width = int(round(sum(validated_widths) * 1000.0))
+                        rel_sum = int(tbl.TableColumnRelativeSum)
+                        positions = col_widths_to_relative_separators(validated_widths, rel_sum)
+                        for s_i, pos in enumerate(positions):
+                            seps[s_i].Position = pos
+                        tbl.TableColumnSeparators = tuple(seps)
 
                     rows = tbl.getRows()
                     row_count = int(rows.getCount())

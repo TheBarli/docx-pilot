@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.live.indexer import WD_WITHIN_TABLE
+from src.core.table_helpers import cm_to_points, validate_col_widths
 from src.live.undo import live_call
 from src.live.worker import com_worker
 
@@ -175,13 +176,32 @@ class FormatTools:
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
         cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
+        col_widths: Optional[List[float]] = None,
     ) -> Dict[str, Any]:
-        """Normalize borders, header shading, pagination, and font for tables in the active Word document."""
+        """Normalize borders, header shading, pagination, font, and optional col_widths (cm) for tables in Word."""
         def _format() -> Dict[str, Any]:
             path = Path(file_path)
             tables = doc.Tables
             total_tables = tables.Count
             target_indices = table_indices if table_indices is not None else list(range(total_tables))
+
+            validated_widths: Optional[List[float]] = None
+            if col_widths is not None:
+                counts = []
+                for idx in target_indices:
+                    if 0 <= idx < total_tables:
+                        t_obj = tables.Item(idx + 1)
+                        try:
+                            if not bool(t_obj.Uniform):
+                                raise ValueError(
+                                    f"Table [table:{idx}] has merged cells (not uniform); "
+                                    "apply col_widths in headless mode instead. No tables were modified."
+                                )
+                        except AttributeError:
+                            pass
+                        counts.append((idx, int(t_obj.Columns.Count)))
+                validated_widths = validate_col_widths(col_widths, counts)
+
             formatted_count = 0
 
             bgr_color = _hex_to_bgr(border_color) or 0
@@ -212,6 +232,20 @@ class FormatTools:
                         tbl.RightPadding = 7.5
                     except Exception:
                         pass
+
+                    if validated_widths:
+                        pt_widths = [cm_to_points(w) for w in validated_widths]
+                        try:
+                            tbl.AllowAutoFit = False
+                        except Exception:
+                            pass
+                        try:
+                            tbl.PreferredWidthType = 3  # wdPreferredWidthPoints
+                            tbl.PreferredWidth = sum(pt_widths)
+                        except Exception:
+                            pass
+                        for c_i, pt_w in enumerate(pt_widths):
+                            tbl.Columns.Item(c_i + 1).SetWidth(pt_w, 0)  # wdAdjustNone
 
                     row_count = tbl.Rows.Count
                     for r_idx in range(1, row_count + 1):
