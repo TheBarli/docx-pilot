@@ -6,6 +6,9 @@ from pathlib import Path
 from typing import Any, Dict, Literal, Optional, Union
 
 from src.core.exceptions import ERROR_MESSAGES, LiveWordError
+from src.core.media import render_pdf_pages
+from src.core.paths import normalize_path
+from src.core.worker import get_export_timeout
 from src.live.indexer import _build_visible_map, _get_local_outline
 from src.live.undo import live_call
 from src.live.worker import com_worker
@@ -151,3 +154,39 @@ class MediaTools:
                 }
 
         return com_worker.run(_insert)
+
+    @staticmethod
+    def export_pdf(
+        doc: Any,
+        file_path: Union[str, Path],
+        output_dir: Optional[str] = None,
+        render_pngs: bool = False,
+        dpi: int = 150,
+    ) -> Dict[str, Any]:
+        """Export the active Microsoft Word document buffer to PDF via ExportAsFixedFormat."""
+        src_path = normalize_path(str(file_path))
+        out_dir = normalize_path(output_dir) if output_dir else src_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        pdf_path = out_dir / f"{src_path.stem}.pdf"
+
+        def _export() -> None:
+            doc.ExportAsFixedFormat(
+                OutputFileName=str(pdf_path.resolve()),
+                ExportFormat=17,  # wdExportFormatPDF
+            )
+
+        com_worker.run(_export, timeout=get_export_timeout())
+
+        if not pdf_path.is_file():
+            raise RuntimeError(f"Microsoft Word did not produce expected PDF: {pdf_path}")
+
+        rendered_pages = (
+            render_pdf_pages(pdf_path, out_dir, src_path.stem, dpi=dpi) if render_pngs else []
+        )
+
+        return {
+            "status": "success",
+            "file_path": str(src_path),
+            "pdf_path": str(pdf_path),
+            "rendered_pages": rendered_pages,
+        }

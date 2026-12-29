@@ -11,6 +11,18 @@ from typing import Any, Callable, Optional, Tuple
 from src.core.exceptions import ERROR_MESSAGES, LiveWordError
 
 
+def get_export_timeout(default: float = 120.0) -> float:
+    """Return timeout (seconds) for long-running live PDF exports."""
+    raw = os.getenv("LIVE_EXPORT_TIMEOUT", "").strip()
+    if not raw:
+        return default
+    try:
+        val = float(raw)
+        return val if val > 0 else default
+    except ValueError:
+        return default
+
+
 class SingleThreadWorker:
     """Dedicated single worker thread for serialized bridge operations (COM / UNO)."""
 

@@ -361,10 +361,19 @@ def export_pdf(
     render_pngs: bool = False,
     dpi: int = 150,
 ) -> Dict[str, Any]:
-    """Export a Word document to PDF via LibreOffice (live buffer or headless) and optionally render PNGs."""
+    """Export a Word document to PDF (live Word COM, live LibreOffice, or headless LibreOffice) and optionally render PNGs."""
     backend, live_doc = pick_backend(file_path, tool_name="export_pdf", is_mutation=False)
     if backend == "live" and live_doc is not None:
-        raise LiveWordError(ERROR_MESSAGES["tool_not_yet_live_capable"].format(tool_name="export_pdf"))
+        res = LiveWordEngine.export_pdf(
+            live_doc,
+            file_path=file_path,
+            output_dir=output_dir,
+            render_pngs=render_pngs,
+            dpi=dpi,
+        )
+        res["backend"] = "live"
+        res["live_engine"] = "word"
+        return res
     if backend == "live_lo" and live_doc is not None:
         res = LiveLibreOfficeEngine.export_pdf(
             live_doc,

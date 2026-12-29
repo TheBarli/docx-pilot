@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.media import render_pdf_pages
 from src.core.paths import normalize_path
+from src.core.worker import get_export_timeout
 from src.live_lo.indexer import _build_visible_map, _get_local_outline, _get_para_entry
 from src.live_lo.router import get_remote_context
 from src.live_lo.undo import live_call
@@ -244,7 +245,7 @@ class MediaTools:
             pv.Value = "writer_pdf_Export"
             doc.storeToURL(pdf_path.resolve().as_uri(), (pv,))
 
-        uno_worker.run(_export)
+        uno_worker.run(_export, timeout=get_export_timeout())
 
         if not pdf_path.is_file():
             raise RuntimeError(f"LibreOffice UNO did not produce expected PDF: {pdf_path}")

@@ -99,8 +99,14 @@ def test_server_export_pdf_rejects_word_live_and_insert_image_dispatches_live(tm
     assert res["backend"] == "live"
     assert res["live_engine"] == "word"
 
-    with pytest.raises(LiveWordError, match="export_pdf"):
-        server.export_pdf(file_path=str(doc_path))
+    monkeypatch.setattr(
+        server.LiveWordEngine,
+        "export_pdf",
+        staticmethod(lambda *args, **kwargs: {"status": "success", "pdf_path": "out.pdf", "rendered_pages": []}),
+    )
+    pdf_res = server.export_pdf(file_path=str(doc_path))
+    assert pdf_res["backend"] == "live"
+    assert pdf_res["live_engine"] == "word"
 
 
 def test_export_pdf_with_libreoffice(tmp_path: Path):
