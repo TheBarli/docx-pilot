@@ -83,23 +83,47 @@ class ReadTools:
                 has_redlines = True
 
             if mode == "metadata":
-                props: Dict[str, str] = {}
-                try:
-                    dp = doc.getDocumentProperties()
-                    props["Title"] = str(getattr(dp, "Title", "") or "")
-                    props["Author"] = str(getattr(dp, "Author", "") or "")
-                    props["Subject"] = str(getattr(dp, "Subject", "") or "")
-                    kw = getattr(dp, "Keywords", ()) or ()
-                    props["Keywords"] = ", ".join(str(k) for k in kw) if not isinstance(kw, str) else kw
-                    props["Last author"] = str(getattr(dp, "ModifiedBy", "") or "")
-                except Exception:
-                    pass
-                return {
+                def _fmt_dt(dt: Any) -> str:
+                    if dt is None:
+                        return ""
+                    year = int(getattr(dt, "Year", 0) or 0)
+                    if year <= 0:
+                        return ""
+                    return (
+                        f"{year:04d}-{int(getattr(dt, 'Month', 1)):02d}-{int(getattr(dt, 'Day', 1)):02d} "
+                        f"{int(getattr(dt, 'Hours', 0)):02d}:{int(getattr(dt, 'Minutes', 0)):02d}:{int(getattr(dt, 'Seconds', 0)):02d}"
+                    )
+
+                meta: Dict[str, Any] = {
                     "file_path": str(path),
+                    "title": "",
+                    "author": "",
+                    "subject": "",
+                    "keywords": "",
+                    "category": "",
+                    "comments": "",
+                    "created": "",
+                    "modified": "",
+                    "last_modified_by": "",
+                    "revision": 0,
                     "total_paragraphs": num_paragraphs,
                     "total_tables": num_tables,
-                    "properties": props,
                 }
+                try:
+                    dp = doc.getDocumentProperties()
+                    meta["title"] = str(getattr(dp, "Title", "") or "")
+                    meta["author"] = str(getattr(dp, "Author", "") or "")
+                    meta["subject"] = str(getattr(dp, "Subject", "") or "")
+                    kw = getattr(dp, "Keywords", ()) or ()
+                    meta["keywords"] = ", ".join(str(k) for k in kw) if not isinstance(kw, str) else kw
+                    meta["comments"] = str(getattr(dp, "Description", "") or "")
+                    meta["created"] = _fmt_dt(getattr(dp, "CreationDate", None))
+                    meta["modified"] = _fmt_dt(getattr(dp, "ModificationDate", None))
+                    meta["last_modified_by"] = str(getattr(dp, "ModifiedBy", "") or "")
+                    meta["revision"] = int(getattr(dp, "EditingCycles", 0) or 0)
+                except Exception:
+                    pass
+                return meta
 
             if mode == "table":
                 if table_index is None:

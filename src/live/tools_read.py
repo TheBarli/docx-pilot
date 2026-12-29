@@ -61,21 +61,34 @@ class ReadTools:
             num_paragraphs = len(body_indices)
 
             if mode == "metadata":
-                props = {}
+                def _get_prop(name: str, default: Any = "") -> Any:
+                    try:
+                        val = doc.BuiltInDocumentProperties.Item(name).Value
+                        return default if val is None else val
+                    except Exception:
+                        return default
+
+                rev_raw = _get_prop("Revision number", 0)
                 try:
-                    built_in = doc.BuiltInDocumentProperties
-                    for key in ["Title", "Author", "Subject", "Keywords", "Last author"]:
-                        try:
-                            props[key] = str(built_in.Item(key).Value)
-                        except Exception:
-                            pass
+                    rev_int = int(rev_raw)
                 except Exception:
-                    pass
+                    rev_int = 0
+                created_raw = _get_prop("Creation date", "")
+                modified_raw = _get_prop("Last save time", "")
                 return {
                     "file_path": str(path),
+                    "title": str(_get_prop("Title", "") or ""),
+                    "author": str(_get_prop("Author", "") or ""),
+                    "subject": str(_get_prop("Subject", "") or ""),
+                    "keywords": str(_get_prop("Keywords", "") or ""),
+                    "category": str(_get_prop("Category", "") or ""),
+                    "comments": str(_get_prop("Comments", "") or ""),
+                    "created": str(created_raw) if created_raw else "",
+                    "modified": str(modified_raw) if modified_raw else "",
+                    "last_modified_by": str(_get_prop("Last author", "") or ""),
+                    "revision": rev_int,
                     "total_paragraphs": num_paragraphs,
                     "total_tables": num_tables,
-                    "properties": props,
                 }
 
             if mode == "table":
