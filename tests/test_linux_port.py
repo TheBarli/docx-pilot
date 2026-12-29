@@ -10,9 +10,9 @@ from pathlib import Path
 import docx
 import pytest
 
-from src import server
-from src.live_engine import LiveWordError, has_word_lock_file, pick_backend
-from src.oxml_engine import DocxEngine
+from docx_pilot import server
+from docx_pilot.live_engine import LiveWordError, has_word_lock_file, pick_backend
+from docx_pilot.oxml_engine import DocxEngine
 
 
 def _write_tiny_png(path: Path, width: int = 8, height: int = 8) -> None:
@@ -99,8 +99,14 @@ def test_server_export_pdf_rejects_word_live_and_insert_image_dispatches_live(tm
     assert res["backend"] == "live"
     assert res["live_engine"] == "word"
 
-    with pytest.raises(LiveWordError, match="export_pdf"):
-        server.export_pdf(file_path=str(doc_path))
+    monkeypatch.setattr(
+        server.LiveWordEngine,
+        "export_pdf",
+        staticmethod(lambda *args, **kwargs: {"status": "success", "pdf_path": "out.pdf", "rendered_pages": []}),
+    )
+    pdf_res = server.export_pdf(file_path=str(doc_path))
+    assert pdf_res["backend"] == "live"
+    assert pdf_res["live_engine"] == "word"
 
 
 def test_export_pdf_with_libreoffice(tmp_path: Path):

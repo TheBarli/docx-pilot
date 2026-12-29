@@ -1,30 +1,24 @@
-"""Backward-compatibility facade for OpenXML headless engine.
+"""Compatibility shim for 0.1.x callers importing ``src.oxml_engine``.
 
-Re-exports core constants, path utilities, XML helpers, and DocxEngine
-from src.core and src.headless packages.
+Deprecated: import from ``docx_pilot.oxml_engine``. Scheduled for removal in 0.2.0.
 """
 
-from src.core.constants import (
-    OUTLINE_LINE_LIMIT,
-    PPR_ORDER,
-    PROJECT_ROOT,
-    RPR_ORDER,
-    STYLE_ORDER,
-    W_NS,
-)
-from src.core.paths import normalize_path
-from src.headless.engine import DocxEngine
-from src.headless.xml_helpers import get_or_create_document, reorder_children
+from __future__ import annotations
 
-__all__ = [
-    "DocxEngine",
-    "normalize_path",
-    "get_or_create_document",
-    "reorder_children",
-    "PROJECT_ROOT",
-    "W_NS",
-    "PPR_ORDER",
-    "RPR_ORDER",
-    "STYLE_ORDER",
-    "OUTLINE_LINE_LIMIT",
-]
+from pathlib import Path
+import sys
+import warnings
+
+_SRC_DIR = str(Path(__file__).resolve().parent)
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+
+warnings.warn(
+    "src.oxml_engine is a deprecated 0.1.x compatibility shim and will be removed in 0.2.0; "
+    "import from docx_pilot.oxml_engine instead.",
+    DeprecationWarning,
+    stacklevel=2,
+)
+
+from docx_pilot.oxml_engine import *  # noqa: E402, F403
+from docx_pilot.oxml_engine import __all__  # noqa: E402, F401

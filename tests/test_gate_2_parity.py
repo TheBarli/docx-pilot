@@ -6,16 +6,12 @@ Runs academic-id.yaml pipeline on identical input documents:
 Compares resulting parameters and verifies parity across layout, styles, table formatting, and hygiene.
 """
 
-import os
-import shutil
-import tempfile
 from pathlib import Path
 import yaml
-import docx
 import pytest
 win32com_client = pytest.importorskip("win32com.client")
-from src.oxml_engine import DocxEngine
-from src.live_engine import LiveWordEngine, com_worker, HAS_COM
+from docx_pilot.oxml_engine import DocxEngine
+from docx_pilot.live_engine import LiveWordEngine, com_worker, HAS_COM
 
 
 pytestmark = pytest.mark.live

@@ -14,13 +14,13 @@ import docx
 import pytest
 from lxml import etree
 
-from src.core.constants import W_NS
-from src.core.links import has_inline_links, parse_inline_links
-from src.core.media import render_pdf_pages
-from src.live.engine import LiveWordEngine
-from src.live_lo import HAS_UNO, LiveLibreOfficeEngine, uno_worker
-from src.live_lo.router import get_remote_context
-from src.oxml_engine import DocxEngine
+from docx_pilot.core.constants import W_NS
+from docx_pilot.core.links import has_inline_links, parse_inline_links
+from docx_pilot.core.media import render_pdf_pages
+from docx_pilot.live.engine import LiveWordEngine
+from docx_pilot.live_lo import HAS_UNO, LiveLibreOfficeEngine, uno_worker
+from docx_pilot.live_lo.router import get_remote_context
+from docx_pilot.oxml_engine import DocxEngine
 
 
 def _docx_to_flat_opc(docx_path: Path) -> str:

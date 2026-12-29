@@ -7,7 +7,6 @@ import socket
 import statistics
 import struct
 import subprocess
-import tempfile
 import time
 import zlib
 from pathlib import Path
@@ -17,13 +16,12 @@ import docx
 import pytest
 import yaml
 
-from src.live.router import pick_backend
-from src.live_lo import HAS_UNO, LiveLibreOfficeEngine, uno_worker
-from src.live_lo.router import get_remote_context
-from src.oxml_engine import DocxEngine
-from src.server import (
+from docx_pilot.live.router import pick_backend
+from docx_pilot.live_lo import HAS_UNO, LiveLibreOfficeEngine, uno_worker
+from docx_pilot.live_lo.router import get_remote_context
+from docx_pilot.oxml_engine import DocxEngine
+from docx_pilot.server import (
     clean_structure,
-    compose_document,
     export_pdf,
     format_table_grid,
     insert_image,

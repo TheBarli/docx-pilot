@@ -6,20 +6,18 @@ Auto-skips gracefully if Word is not running.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any, Generator
 import pytest
 
-from src.oxml_engine import DocxEngine
-from src.live_engine import (
+from docx_pilot.oxml_engine import DocxEngine
+from docx_pilot.live_engine import (
     HAS_COM,
     LiveWordEngine,
     com_worker,
     find_open_document,
     pick_backend,
     paths_match,
-    LiveWordError,
 )
 
 if HAS_COM:
