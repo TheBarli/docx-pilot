@@ -272,7 +272,7 @@ class FormatTools:
         file_path: Union[str, Path],
         remove_empty_paragraphs: bool = True,
         remove_empty_tables: bool = True,
-        extract_single_image_tables: bool = True,
+        extract_single_image_tables: bool = False,
         max_consecutive_breaks: int = 1,
         normalize_all_colors_black: bool = False,
         dry_run: bool = False,
@@ -360,7 +360,23 @@ class FormatTools:
 
                 if normalize_all_colors_black and not dry_run:
                     try:
+                        saved_hl_colors: List[Any] = []
+                        try:
+                            hl_count = int(doc.Hyperlinks.Count)
+                            for hl_i in range(1, hl_count + 1):
+                                try:
+                                    hl_rng = doc.Hyperlinks.Item(hl_i).Range
+                                    saved_hl_colors.append((hl_rng, hl_rng.Font.Color))
+                                except Exception:
+                                    pass
+                        except Exception:
+                            pass
                         doc.Content.Font.Color = 0  # wdColorBlack
+                        for hl_rng, orig_color in saved_hl_colors:
+                            try:
+                                hl_rng.Font.Color = orig_color
+                            except Exception:
+                                pass
                     except Exception:
                         pass
 

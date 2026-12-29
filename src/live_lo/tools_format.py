@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.live_lo.indexer import _build_visible_map, resolve_lo_style_name
+from src.live_lo.links import normalize_uno_text_keep_links
 from src.live_lo.undo import live_call
 from src.live_lo.worker import uno_worker
 
@@ -323,7 +324,7 @@ class FormatTools:
         file_path: Union[str, Path],
         remove_empty_paragraphs: bool = True,
         remove_empty_tables: bool = True,
-        extract_single_image_tables: bool = True,
+        extract_single_image_tables: bool = False,
         max_consecutive_breaks: int = 1,
         normalize_all_colors_black: bool = False,
         dry_run: bool = False,
@@ -445,17 +446,10 @@ class FormatTools:
 
                 if normalize_all_colors_black and not dry_run:
                     try:
-                        cur = text_obj.createTextCursor()
-                        cur.gotoStart(False)
-                        cur.gotoEnd(True)
-                        cur.setPropertyValue("CharColor", 0x000000)
+                        normalize_uno_text_keep_links(text_obj)
                         for tbl in _build_visible_map(doc)["tables"]:
                             for cname in tbl.getCellNames():
-                                cell = tbl.getCellByName(cname)
-                                c_cur = cell.getText().createTextCursor()
-                                c_cur.gotoStart(False)
-                                c_cur.gotoEnd(True)
-                                c_cur.setPropertyValue("CharColor", 0x000000)
+                                normalize_uno_text_keep_links(tbl.getCellByName(cname).getText())
                     except Exception:
                         pass
 
