@@ -399,3 +399,42 @@ def test_live_insert_image(live_doc, tmp_path: Path):
 
     assert com_worker.run(_count_shapes) >= 2
 
+
+def test_live_inline_hyperlinks_preserve_text_and_display_labels(live_doc):
+    test_file, com_doc = live_doc
+    res = LiveWordEngine.compose_document(
+        com_doc,
+        test_file,
+        actions=[
+            {"type": "paragraph", "text": "See [Docs](https://example.com) for details."},
+            {"type": "paragraph", "text": "Start [One](https://one.example) middle [Two](https://two.example) end."},
+            {"type": "paragraph", "text": "Bold [Link](https://bold.example) after.", "bold": True},
+        ],
+    )
+    assert res["status"] == "success"
+
+    def _inspect():
+        results = []
+        total = com_doc.Paragraphs.Count
+        for idx in (total - 3, total - 2, total - 1):
+            p = com_doc.Paragraphs.Item(idx)
+            text = p.Range.Text.rstrip("\r\n")
+            hls = [
+                (
+                    p.Range.Hyperlinks.Item(i).TextToDisplay,
+                    p.Range.Hyperlinks.Item(i).Address.rstrip("/"),
+                    bool(p.Range.Hyperlinks.Item(i).Range.Font.Bold),
+                )
+                for i in range(1, p.Range.Hyperlinks.Count + 1)
+            ]
+            results.append((text, hls))
+        return results
+
+    (t1, h1), (t2, h2), (t3, h3) = com_worker.run(_inspect)
+    assert t1 == "See Docs for details."
+    assert h1 == [("Docs", "https://example.com", False)]
+    assert t2 == "Start One middle Two end."
+    assert h2 == [("One", "https://one.example", False), ("Two", "https://two.example", False)]
+    assert t3 == "Bold Link after."
+    assert h3 == [("Link", "https://bold.example", True)]
+
