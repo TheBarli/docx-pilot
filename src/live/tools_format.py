@@ -312,7 +312,10 @@ class FormatTools:
                                 continue
                             if p_i == 1 and p.Range.End >= doc.Content.End:
                                 continue
-                            txt = p.Range.Text.rstrip("\r\n\x07").strip()
+                            raw_txt = p.Range.Text
+                            if "\x0c" in raw_txt:
+                                continue
+                            txt = raw_txt.rstrip("\r\n\x07").strip()
                             if not txt and p.Range.InlineShapes.Count == 0 and p.Range.ShapeRange.Count == 0:
                                 if not dry_run:
                                     p.Range.Delete()

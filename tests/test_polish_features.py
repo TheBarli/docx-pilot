@@ -184,6 +184,44 @@ def test_word_com_hyperlink_and_clean_breaks_mocked(tmp_path: Path, monkeypatch)
     b2.Range.Delete.assert_called_once()
 
 
+def test_word_clean_structure_preserves_page_breaks(tmp_path: Path):
+    def _make_para(text: str, start: int, end: int) -> MagicMock:
+        p = MagicMock()
+        p.Range.Information.return_value = False
+        p.Range.Text = text
+        p.Range.Start = start
+        p.Range.End = end
+        p.Range.InlineShapes.Count = 0
+        p.Range.ShapeRange.Count = 0
+        return p
+
+    b1 = _make_para("\x0c\r", 0, 2)
+    b2 = _make_para("\x0c\r", 2, 4)
+    empty_p = _make_para("\r", 4, 5)
+    body_p = _make_para("Text\r", 5, 10)
+    paras = {1: b1, 2: b2, 3: empty_p, 4: body_p}
+
+    fake_doc = MagicMock()
+    fake_doc.Tables.Count = 0
+    fake_doc.Content.End = 10
+    fake_doc.Paragraphs.Count = 4
+    fake_doc.Paragraphs.Item.side_effect = lambda i: paras[i]
+
+    res = LiveWordEngine.clean_structure(
+        fake_doc,
+        tmp_path / "w_preserve_breaks.docx",
+        remove_empty_paragraphs=True,
+        remove_empty_tables=False,
+        max_consecutive_breaks=1,
+    )
+    assert res["empty_paragraphs_removed"] == 1
+    assert res["page_breaks_cleaned"] == 1
+    b1.Range.Delete.assert_not_called()
+    b2.Range.Delete.assert_called_once()
+    empty_p.Range.Delete.assert_called_once()
+    body_p.Range.Delete.assert_not_called()
+
+
 def test_render_pdf_pages_missing_pdftoppm(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda cmd: None)
     with pytest.raises(RuntimeError, match="pdftoppm"):

@@ -24,18 +24,19 @@ def populate_word_paragraph_text(
     if not segments:
         return
 
-    pos = rng.Start
     for seg_text, url in segments:
-        seg_rng = doc.Range(pos, pos)
+        insert_pos = para_obj.Range.End - 1
+        seg_rng = doc.Range(insert_pos, insert_pos)
+        seg_rng.Text = seg_text
+        seg_end = para_obj.Range.End - 1
+        seg_rng = doc.Range(insert_pos, seg_end)
         if url:
-            doc.Hyperlinks.Add(Anchor=seg_rng, Address=url, TextToDisplay=seg_text)
+            hl = doc.Hyperlinks.Add(Anchor=seg_rng, Address=url, TextToDisplay=seg_text)
+            fmt_rng = hl.Range
         else:
-            seg_rng.Text = seg_text
-        seg_end = pos + len(seg_text)
+            fmt_rng = seg_rng
         if bold is not None or italic is not None:
-            fmt_rng = doc.Range(pos, seg_end)
             if bold is not None:
                 fmt_rng.Font.Bold = bool(bold)
             if italic is not None:
                 fmt_rng.Font.Italic = bool(italic)
-        pos = seg_end
