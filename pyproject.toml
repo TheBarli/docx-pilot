@@ -33,3 +33,20 @@ Repository = "https://github.com/TheBarli/docx-pilot"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/docx_pilot"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/docx_pilot",
+    "/src/server.py",
+    "/src/oxml_engine.py",
+    "/src/live_engine.py",
+    "/tests",
+    "/scripts",
+    "/pyproject.toml",
+    "/README.md",
+    "/LICENSE",
+    "/THIRD_PARTY_NOTICES.md",
+    "/requirements.txt",
+    "/pytest.ini",
+    "/ruff.toml",
+]
