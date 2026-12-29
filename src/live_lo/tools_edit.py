@@ -9,7 +9,7 @@ from src.core.exceptions import LiveWordError
 from src.core.links import has_inline_links
 from src.live_lo.indexer import _build_visible_map, _get_local_outline, _get_para_entry, resolve_lo_style_name
 from src.live_lo.links import populate_uno_paragraph_text
-from src.live_lo.tools_media import insert_uno_image_at_cursor
+from src.live_lo.tools_media import apply_uno_image_mutation, insert_uno_image_at_cursor
 from src.live_lo.undo import live_call
 from src.live_lo.worker import uno_worker
 
@@ -198,6 +198,9 @@ class EditTools:
                 if action == "replace":
                     c = content or {}
                     c_type = str(c.get("type", "paragraph")).lower()
+                    if c_type == "image":
+                        img_p = apply_uno_image_mutation(doc, text_obj, p, "replace", c)
+                        return {"status": "success", "action": "replace", "target_index": target_index, "file_path": str(path), "image_path": str(img_p), "local_outline": _get_local_outline(doc, target_index)}
                     new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
                     if has_inline_links(new_text):
                         populate_uno_paragraph_text(text_obj, p, new_text, bold=c.get("bold"), italic=c.get("italic"), apply_char_formatting=_apply_char_formatting)
@@ -233,6 +236,8 @@ class EditTools:
                             cur = text_obj.createTextCursorByRange(p.getEnd())
                             text_obj.insertControlCharacter(cur, PARAGRAPH_BREAK, False)
                         _populate_uno_table(doc, cur, c)
+                    elif c_type == "image":
+                        apply_uno_image_mutation(doc, text_obj, p, action, c)
                     else:
                         new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
                         if c_type == "heading":
