@@ -86,7 +86,7 @@ mcp = FastMCP("word-docx")
 @mcp.tool()
 def read_document(
     file_path: str,
-    mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
+    mode: Literal["outline", "full", "table", "metadata", "search", "comments"] = "full",
     table_index: Optional[int] = None,
     start_index: Optional[int] = None,
     end_index: Optional[int] = None,
@@ -106,6 +106,7 @@ def read_document(
             - "table": Extracts table at 0-based table_index as Markdown and structured matrix.
             - "metadata": Core properties (author, title, revision, timestamps).
             - "search": Searches paragraphs matching ``query`` and returns [p:N] snippets.
+            - "comments": Read-only list of review comments with author, date, text, and anchor snippet.
         table_index: 0-based table index (required when mode="table", e.g. 0 for first table).
         start_index: Optional inclusive 0-based start paragraph index for mode="full".
         end_index: Optional inclusive 0-based end paragraph index for mode="full".
@@ -373,6 +374,36 @@ def insert_image(
         table_index=table_index,
         row_index=row_index,
         col_index=col_index,
+    )
+
+
+@mcp.tool()
+def set_header_footer(
+    file_path: str,
+    header_text: Optional[str] = None,
+    footer_text: Optional[str] = None,
+    page_numbers: Optional[Literal["none", "bottom_center", "bottom_right", "top_right"]] = None,
+    include_total_pages: bool = False,
+    different_first_page: Optional[bool] = None,
+    section_index: Optional[int] = None,
+    link_to_previous: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Configure headers, footers, and dynamic PAGE/NUMPAGES fields.
+
+    Note: Headless and Word COM attach headers/footers to sections (honoring ``link_to_previous``);
+    LibreOffice attaches them to Page Styles.
+    """
+    return _dispatch_tool(
+        "set_header_footer",
+        file_path,
+        is_mutation=True,
+        header_text=header_text,
+        footer_text=footer_text,
+        page_numbers=page_numbers,
+        include_total_pages=include_total_pages,
+        different_first_page=different_first_page,
+        section_index=section_index,
+        link_to_previous=link_to_previous,
     )
 
 

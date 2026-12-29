@@ -60,7 +60,7 @@ class ReadTools:
     def read_document(
         doc: Any,
         file_path: Union[str, Path],
-        mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
+        mode: Literal["outline", "full", "table", "metadata", "search", "comments"] = "full",
         table_index: Optional[int] = None,
         start_index: Optional[int] = None,
         end_index: Optional[int] = None,
@@ -176,6 +176,44 @@ class ReadTools:
                             lines.append(f"- `[p:{idx}]` **({style_name})**{preview_text}")
 
                 return "\n".join(lines)
+
+            if mode == "comments":
+                comments = []
+                try:
+                    fields = doc.getTextFields()
+                    fe = fields.createEnumeration()
+                    c_idx = 1
+                    while fe.hasMoreElements():
+                        tf = fe.nextElement()
+                        if hasattr(tf, "supportsService") and tf.supportsService("com.sun.star.text.textfield.Annotation"):
+                            dt = getattr(tf, "DateTimeValue", None)
+                            date_str = ""
+                            if dt is not None and int(getattr(dt, "Year", 0) or 0) > 0:
+                                date_str = (
+                                    f"{int(dt.Year):04d}-{int(dt.Month):02d}-{int(dt.Day):02d} "
+                                    f"{int(dt.Hours):02d}:{int(dt.Minutes):02d}:{int(dt.Seconds):02d}"
+                                )
+                            snippet = ""
+                            try:
+                                anchor = tf.getAnchor()
+                                snippet = str(anchor.getString()).strip()[:120]
+                            except Exception:
+                                pass
+                            comments.append({
+                                "id": str(c_idx),
+                                "author": str(getattr(tf, "Author", "") or ""),
+                                "date": date_str,
+                                "text": str(getattr(tf, "Content", "") or "").strip(),
+                                "target_snippet": snippet,
+                            })
+                            c_idx += 1
+                except Exception:
+                    pass
+                return {
+                    "file_path": str(path),
+                    "total_comments": len(comments),
+                    "comments": comments,
+                }
 
             if mode == "search":
                 if not query:

@@ -27,7 +27,7 @@ class ReadTools:
     def read_document(
         doc: Any,
         file_path: Union[str, Path],
-        mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
+        mode: Literal["outline", "full", "table", "metadata", "search", "comments"] = "full",
         table_index: Optional[int] = None,
         start_index: Optional[int] = None,
         end_index: Optional[int] = None,
@@ -216,6 +216,32 @@ class ReadTools:
                                 continue
 
                 return "\n".join(lines)
+
+            if mode == "comments":
+                comments = []
+                try:
+                    c_count = int(doc.Comments.Count)
+                    for i in range(1, c_count + 1):
+                        cm = doc.Comments.Item(i)
+                        snippet = ""
+                        try:
+                            snippet = str(cm.Scope.Text).rstrip("\r\n\x07").strip()[:120]
+                        except Exception:
+                            pass
+                        comments.append({
+                            "id": str(getattr(cm, "Index", i)),
+                            "author": str(getattr(cm, "Author", "") or ""),
+                            "date": str(getattr(cm, "Date", "") or ""),
+                            "text": str(cm.Range.Text).rstrip("\r\n\x07").strip(),
+                            "target_snippet": snippet,
+                        })
+                except Exception:
+                    pass
+                return {
+                    "file_path": str(path),
+                    "total_comments": len(comments),
+                    "comments": comments,
+                }
 
             if mode == "search":
                 if not query:

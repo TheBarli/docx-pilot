@@ -2,6 +2,7 @@
 
 from typing import Any, Dict, List, Literal, Optional, Union
 
+from src.core.comments import extract_comments_from_docx
 from src.core.constants import OUTLINE_LINE_LIMIT
 from src.core.read_helpers import (
     format_full_header,
@@ -17,7 +18,7 @@ class ReadTools:
     @staticmethod
     def read_document(
         file_path: str,
-        mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
+        mode: Literal["outline", "full", "table", "metadata", "search", "comments"] = "full",
         table_index: Optional[int] = None,
         start_index: Optional[int] = None,
         end_index: Optional[int] = None,
@@ -115,6 +116,14 @@ class ReadTools:
                 "columns_count": len(tbl.columns),
                 "matrix": matrix,
                 "markdown": "\n".join(md_lines),
+            }
+
+        if mode == "comments":
+            comments = extract_comments_from_docx(path)
+            return {
+                "file_path": str(path),
+                "total_comments": len(comments),
+                "comments": comments,
             }
 
         if mode == "search":
