@@ -3,6 +3,11 @@
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.constants import OUTLINE_LINE_LIMIT
+from src.core.read_helpers import (
+    format_full_header,
+    format_search_results,
+    slice_elements_by_paragraph_range,
+)
 from src.headless.xml_helpers import get_or_create_document
 
 
@@ -12,16 +17,21 @@ class ReadTools:
     @staticmethod
     def read_document(
         file_path: str,
-        mode: Literal["outline", "full", "table", "metadata"] = "full",
+        mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
         table_index: Optional[int] = None,
+        start_index: Optional[int] = None,
+        end_index: Optional[int] = None,
+        query: Optional[str] = None,
+        match_case: bool = False,
     ) -> Union[str, Dict[str, Any]]:
         """Read document using specified mode with strict 0-based indexing.
 
         Modes:
             outline: High-level hierarchy of headings, paragraph counts, and tables.
-            full: Complete structured Markdown dump with [p:N] and [table:N] annotations.
+            full: Structured Markdown dump with [p:N] and [table:N] (supports start_index/end_index).
             table: Extracts a specific table (0-based table_index) as Markdown and structured rows.
             metadata: Core OpenXML metadata properties.
+            search: Searches paragraphs matching ``query`` and returns [p:N] snippets.
         """
         doc, path = get_or_create_document(file_path, create_if_missing=False)
 
@@ -107,27 +117,50 @@ class ReadTools:
                 "markdown": "\n".join(md_lines),
             }
 
+        if mode == "search":
+            if not query:
+                raise ValueError("query is required when mode='search'")
+            needle = query if match_case else query.lower()
+            matches = []
+            for p_idx, p in enumerate(doc.paragraphs):
+                txt = p.text
+                hay = txt if match_case else txt.lower()
+                if needle in hay:
+                    style_name = p.style.name if p.style else "Normal"
+                    matches.append((p_idx, style_name, txt))
+            return format_search_results(path.name, matches, query, len(doc.paragraphs))
+
         # Default mode: "full"
-        lines = [f"# Document Content: {path.name}", ""]
+        elements = []
         p_idx = 0
         tbl_idx = 0
         for child in doc.element.body:
             if child.tag.endswith("p"):
                 if p_idx < len(doc.paragraphs):
-                    p = doc.paragraphs[p_idx]
-                    style_name = p.style.name if p.style else "Normal"
-                    text = p.text
-                    lines.append(f"`[p:{p_idx}]` ({style_name}): {text}")
+                    elements.append(("p", p_idx))
                 p_idx += 1
             elif child.tag.endswith("tbl"):
                 if tbl_idx < len(doc.tables):
-                    tbl = doc.tables[tbl_idx]
-                    lines.append(f"\n`[table:{tbl_idx}]` Table ({len(tbl.rows)}x{len(tbl.columns)}):")
-                    for row_i, row in enumerate(tbl.rows):
-                        row_vals = [cell.text.strip().replace("\n", " ") for cell in row.cells]
-                        lines.append(f"  row {row_i}: | " + " | ".join(row_vals) + " |")
-                    lines.append("")
+                    elements.append(("tbl", tbl_idx))
                 tbl_idx += 1
+
+        paginated = start_index is not None or end_index is not None
+        selected, s_idx, e_idx, has_more = slice_elements_by_paragraph_range(
+            elements, len(doc.paragraphs), start_index, end_index
+        )
+        lines = format_full_header(path.name, len(doc.paragraphs), s_idx, e_idx, has_more, paginated)
+        for kind, idx in selected:
+            if kind == "p":
+                p = doc.paragraphs[idx]
+                style_name = p.style.name if p.style else "Normal"
+                lines.append(f"`[p:{idx}]` ({style_name}): {p.text}")
+            else:
+                tbl = doc.tables[idx]
+                lines.append(f"\n`[table:{idx}]` Table ({len(tbl.rows)}x{len(tbl.columns)}):")
+                for row_i, row in enumerate(tbl.rows):
+                    row_vals = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+                    lines.append(f"  row {row_i}: | " + " | ".join(row_vals) + " |")
+                lines.append("")
 
         return "\n".join(lines)
 

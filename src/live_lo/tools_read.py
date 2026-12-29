@@ -6,6 +6,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.constants import OUTLINE_LINE_LIMIT
+from src.core.read_helpers import (
+    format_full_header,
+    format_search_results,
+    slice_elements_by_paragraph_range,
+)
 from src.live_lo.indexer import _build_visible_map, _scan_paragraph_visibility
 from src.live_lo.worker import uno_worker
 
@@ -55,8 +60,12 @@ class ReadTools:
     def read_document(
         doc: Any,
         file_path: Union[str, Path],
-        mode: Literal["outline", "full", "table", "metadata"] = "full",
+        mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
         table_index: Optional[int] = None,
+        start_index: Optional[int] = None,
+        end_index: Optional[int] = None,
+        query: Optional[str] = None,
+        match_case: bool = False,
     ) -> Union[str, Dict[str, Any]]:
         """Read and inspect open LibreOffice Writer document structure and content."""
         def _read() -> Union[str, Dict[str, Any]]:
@@ -144,9 +153,25 @@ class ReadTools:
 
                 return "\n".join(lines)
 
+            if mode == "search":
+                if not query:
+                    raise ValueError("query is required when mode='search'")
+                needle = query if match_case else query.lower()
+                matches = []
+                for idx, entry in enumerate(paragraphs):
+                    txt = entry["text"]
+                    hay = txt if match_case else txt.lower()
+                    if needle in hay:
+                        matches.append((idx, entry["style"], txt))
+                return format_search_results(path.name, matches, query, num_paragraphs)
+
             # Default: "full"
-            lines = [f"# Document Content: {path.name}", ""]
-            for kind, idx in elements:
+            paginated = start_index is not None or end_index is not None
+            selected, s_idx, e_idx, has_more = slice_elements_by_paragraph_range(
+                elements, num_paragraphs, start_index, end_index
+            )
+            lines = format_full_header(path.name, num_paragraphs, s_idx, e_idx, has_more, paginated)
+            for kind, idx in selected:
                 if kind == "tbl":
                     tbl = tables[idx]
                     row_cnt, col_cnt, matrix = _extract_table_matrix(tbl, has_redlines=has_redlines)

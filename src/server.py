@@ -86,8 +86,12 @@ mcp = FastMCP("word-docx")
 @mcp.tool()
 def read_document(
     file_path: str,
-    mode: Literal["outline", "full", "table", "metadata"] = "full",
+    mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
     table_index: Optional[int] = None,
+    start_index: Optional[int] = None,
+    end_index: Optional[int] = None,
+    query: Optional[str] = None,
+    match_case: bool = False,
 ) -> Union[str, Dict[str, Any]]:
     """Read and inspect Word document (.docx) structure and content.
 
@@ -98,12 +102,27 @@ def read_document(
         file_path: Path to the .docx file.
         mode:
             - "outline": High-level summary of headings and elements with 0-based indices.
-            - "full": Complete document dump with [p:N] and [table:N] annotations on each line.
+            - "full": Structured Markdown dump with [p:N] and [table:N] (supports start_index/end_index).
             - "table": Extracts table at 0-based table_index as Markdown and structured matrix.
             - "metadata": Core properties (author, title, revision, timestamps).
+            - "search": Searches paragraphs matching ``query`` and returns [p:N] snippets.
         table_index: 0-based table index (required when mode="table", e.g. 0 for first table).
+        start_index: Optional inclusive 0-based start paragraph index for mode="full".
+        end_index: Optional inclusive 0-based end paragraph index for mode="full".
+        query: Search string (required when mode="search").
+        match_case: Case-sensitive search when mode="search". Default False.
     """
-    return _dispatch_tool("read_document", file_path, is_mutation=False, mode=mode, table_index=table_index)
+    return _dispatch_tool(
+        "read_document",
+        file_path,
+        is_mutation=False,
+        mode=mode,
+        table_index=table_index,
+        start_index=start_index,
+        end_index=end_index,
+        query=query,
+        match_case=match_case,
+    )
 
 
 @mcp.tool()

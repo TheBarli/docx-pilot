@@ -6,6 +6,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.constants import OUTLINE_LINE_LIMIT
+from src.core.read_helpers import (
+    format_full_header,
+    format_search_results,
+    slice_elements_by_paragraph_range,
+)
 from src.live.indexer import _build_visible_map
 from src.live.openxml_reader import (
     try_build_outline_from_word_openxml,
@@ -22,8 +27,12 @@ class ReadTools:
     def read_document(
         doc: Any,
         file_path: Union[str, Path],
-        mode: Literal["outline", "full", "table", "metadata"] = "full",
+        mode: Literal["outline", "full", "table", "metadata", "search"] = "full",
         table_index: Optional[int] = None,
+        start_index: Optional[int] = None,
+        end_index: Optional[int] = None,
+        query: Optional[str] = None,
+        match_case: bool = False,
     ) -> Union[str, Dict[str, Any]]:
         """Read and inspect open Word document structure and content."""
         def _read() -> Union[str, Dict[str, Any]]:
@@ -33,7 +42,9 @@ class ReadTools:
                 if fast_outline is not None:
                     return fast_outline
             elif mode == "full":
-                fast_full = try_read_full_from_word_openxml(doc, path)
+                fast_full = try_read_full_from_word_openxml(
+                    doc, path, start_index=start_index, end_index=end_index
+                )
                 if fast_full is not None:
                     return fast_full
             elif mode == "table":
@@ -193,22 +204,46 @@ class ReadTools:
 
                 return "\n".join(lines)
 
-            # Default: "full"
-            lines = [f"# Document Content: {path.name}", ""]
-            for zero_idx, com_i in enumerate(body_indices):
-                p = doc.Paragraphs.Item(com_i)
-                style_name = str(p.Style.NameLocal)
-                txt = p.Range.Text.rstrip("\r\n\x07")
-                lines.append(f"`[p:{zero_idx}]` ({style_name}): {txt}")
+            if mode == "search":
+                if not query:
+                    raise ValueError("query is required when mode='search'")
+                needle = query if match_case else query.lower()
+                matches = []
+                for zero_idx, com_i in enumerate(body_indices):
+                    p = doc.Paragraphs.Item(com_i)
+                    txt = p.Range.Text.rstrip("\r\n\x07")
+                    hay = txt if match_case else txt.lower()
+                    if needle in hay:
+                        matches.append((zero_idx, str(p.Style.NameLocal), txt))
+                return format_search_results(path.name, matches, query, num_paragraphs)
 
-            for t_idx in range(1, num_tables + 1):
-                tbl = tables.Item(t_idx)
-                lines.append(f"\n`[table:{t_idx - 1}]` Table ({tbl.Rows.Count}x{tbl.Columns.Count}):")
-                for r_idx in range(1, tbl.Rows.Count + 1):
-                    row = tbl.Rows.Item(r_idx)
-                    row_vals = [row.Cells.Item(c).Range.Text.rstrip("\r\n\x07") for c in range(1, row.Cells.Count + 1)]
-                    lines.append(f"  row {r_idx - 1}: | " + " | ".join(row_vals) + " |")
-                lines.append("")
+            # Default: "full"
+            tbl_positions = vmap.get("table_positions", [])
+            elements_order = [(com_i, "p", zero_idx) for zero_idx, com_i in enumerate(body_indices)]
+            for p_start, t_idx in tbl_positions:
+                elements_order.append((p_start, "tbl", t_idx - 1))
+            elements_order.sort(key=lambda x: (x[0], 0 if x[1] == "tbl" else 1))
+            pair_elements = [(k, idx) for _, k, idx in elements_order]
+
+            paginated = start_index is not None or end_index is not None
+            selected, s_idx, e_idx, has_more = slice_elements_by_paragraph_range(
+                pair_elements, num_paragraphs, start_index, end_index
+            )
+            lines = format_full_header(path.name, num_paragraphs, s_idx, e_idx, has_more, paginated)
+            for kind, idx in selected:
+                if kind == "p":
+                    p = doc.Paragraphs.Item(body_indices[idx])
+                    style_name = str(p.Style.NameLocal)
+                    txt = p.Range.Text.rstrip("\r\n\x07")
+                    lines.append(f"`[p:{idx}]` ({style_name}): {txt}")
+                else:
+                    tbl = tables.Item(idx + 1)
+                    lines.append(f"\n`[table:{idx}]` Table ({tbl.Rows.Count}x{tbl.Columns.Count}):")
+                    for r_idx in range(1, tbl.Rows.Count + 1):
+                        row = tbl.Rows.Item(r_idx)
+                        row_vals = [row.Cells.Item(c).Range.Text.rstrip("\r\n\x07") for c in range(1, row.Cells.Count + 1)]
+                        lines.append(f"  row {r_idx - 1}: | " + " | ".join(row_vals) + " |")
+                    lines.append("")
 
             return "\n".join(lines)
 

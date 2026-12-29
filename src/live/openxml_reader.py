@@ -227,32 +227,52 @@ def try_build_outline_from_word_openxml(doc: Any, file_path: Path) -> Optional[s
     return "\n".join(header + body_lines)
 
 
-def try_read_full_from_word_openxml(doc: Any, file_path: Path) -> Optional[str]:
-    """Extract full document dump via a single ``doc.Content.WordOpenXML`` COM read."""
+def try_read_full_from_word_openxml(
+    doc: Any,
+    file_path: Path,
+    *,
+    start_index: Optional[int] = None,
+    end_index: Optional[int] = None,
+) -> Optional[str]:
+    """Extract full (or sliced) document dump via a single ``doc.Content.WordOpenXML`` COM read."""
+    from src.core.read_helpers import format_full_header, slice_elements_by_paragraph_range
+
     loaded = _load_flat_opc(doc)
     if loaded is None:
         return None
     root, body_el = loaded
     id_to_name, heading_ids = _parse_styles_map(root)
 
-    lines = [f"# Document Content: {file_path.name}", ""]
-    p_idx = 0
-    tbl_idx = 0
+    paragraphs: List[Tuple[str, str]] = []
+    tables_xml: List[etree._Element] = []
+    elements: List[Tuple[str, int]] = []
     for child in body_el:
         if child.tag == f"{W_PREFIX}p":
             visible_text = _extract_visible_text(child)
             if _is_fully_tracked_deleted_para(child, visible_text):
                 continue
             style_name, _ = _resolve_para_style(child, id_to_name, heading_ids)
-            lines.append(f"`[p:{p_idx}]` ({style_name}): {visible_text}")
-            p_idx += 1
+            elements.append(("p", len(paragraphs)))
+            paragraphs.append((style_name, visible_text))
         elif child.tag == f"{W_PREFIX}tbl":
-            row_cnt, col_cnt, matrix = _extract_table_matrix_xml(child)
-            lines.append(f"\n`[table:{tbl_idx}]` Table ({row_cnt}x{col_cnt}):")
+            elements.append(("tbl", len(tables_xml)))
+            tables_xml.append(child)
+
+    paginated = start_index is not None or end_index is not None
+    selected, s_idx, e_idx, has_more = slice_elements_by_paragraph_range(
+        elements, len(paragraphs), start_index, end_index
+    )
+    lines = format_full_header(file_path.name, len(paragraphs), s_idx, e_idx, has_more, paginated)
+    for kind, idx in selected:
+        if kind == "p":
+            style_name, visible_text = paragraphs[idx]
+            lines.append(f"`[p:{idx}]` ({style_name}): {visible_text}")
+        else:
+            row_cnt, col_cnt, matrix = _extract_table_matrix_xml(tables_xml[idx])
+            lines.append(f"\n`[table:{idx}]` Table ({row_cnt}x{col_cnt}):")
             for r_idx, row_vals in enumerate(matrix):
                 lines.append(f"  row {r_idx}: | " + " | ".join(row_vals) + " |")
             lines.append("")
-            tbl_idx += 1
     return "\n".join(lines)
 
 
