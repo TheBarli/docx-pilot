@@ -5,7 +5,7 @@ Run this script to test the server tools end-to-end and generate a real Word doc
 """
 
 from pathlib import Path
-from src.oxml_engine import DocxEngine
+from docx_pilot.oxml_engine import DocxEngine
 
 DOCS_DIR = Path(__file__).parent / "documents"
 OUTPUT_DOC = DOCS_DIR / "demo_document.docx"
