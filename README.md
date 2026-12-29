@@ -69,8 +69,7 @@ docx-pilot/
 ├── pytest.ini                              # Pytest configuration and markers
 ├── requirements.txt                        # Runtime and test dependencies
 ├── README.md                               # Public-facing documentation
-├── WORKSPACE.md                            # Architecture guide
-└── WORKSPACE_REVIEW.md                     # Historical workspace review
+└── WORKSPACE.md                            # Architecture guide
 ```
 
 ---
