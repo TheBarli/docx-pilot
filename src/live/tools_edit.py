@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.exceptions import ERROR_MESSAGES, LiveWordError
+from src.core.links import has_inline_links
 from src.live.indexer import WD_REVISION_DELETE, _build_visible_map, _get_local_outline
+from src.live.links import populate_word_paragraph_text
 from src.live.undo import live_call
 from src.live.worker import com_worker
 
@@ -50,22 +52,24 @@ class EditTools:
 
                 if action == "replace":
                     c = content or {}
-                    new_text = str(c.get("text", ""))
-                    rng = p.Range
-                    # Shrink range end by 1 to retain paragraph mark '\r'
-                    if rng.End > rng.Start:
-                        rng.End = rng.End - 1
-                    rng.Text = new_text
-
+                    c_type = str(c.get("type", "paragraph")).lower()
+                    new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
+                    if has_inline_links(new_text):
+                        populate_word_paragraph_text(doc, p, new_text, bold=c.get("bold"), italic=c.get("italic"))
+                    else:
+                        rng = p.Range
+                        if rng.End > rng.Start:
+                            rng.End = rng.End - 1
+                        rng.Text = new_text
+                        if c.get("bold") is not None:
+                            rng.Font.Bold = bool(c["bold"])
+                        if c.get("italic") is not None:
+                            rng.Font.Italic = bool(c["italic"])
                     if "style" in c:
                         try:
                             p.Style = c["style"]
                         except Exception:
                             pass
-                    if c.get("bold") is not None:
-                        rng.Font.Bold = bool(c["bold"])
-                    if c.get("italic") is not None:
-                        rng.Font.Italic = bool(c["italic"])
 
                     fresh_outline = _get_local_outline(doc, target_index)
                     return {
@@ -79,7 +83,8 @@ class EditTools:
 
                 if action in ("insert_before", "insert_after"):
                     c = content or {}
-                    new_text = str(c.get("text", ""))
+                    c_type = str(c.get("type", "paragraph")).lower()
+                    new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
                     style = c.get("style", "Normal")
 
                     if action == "insert_before":
@@ -94,15 +99,17 @@ class EditTools:
                     except Exception:
                         pass
 
-                    rng_new = new_p.Range
-                    if rng_new.End > rng_new.Start:
-                        rng_new.End = rng_new.End - 1
-                    rng_new.Text = new_text
-
-                    if c.get("bold") is not None:
-                        rng_new.Font.Bold = bool(c["bold"])
-                    if c.get("italic") is not None:
-                        rng_new.Font.Italic = bool(c["italic"])
+                    if has_inline_links(new_text):
+                        populate_word_paragraph_text(doc, new_p, new_text, bold=c.get("bold"), italic=c.get("italic"))
+                    else:
+                        rng_new = new_p.Range
+                        if rng_new.End > rng_new.Start:
+                            rng_new.End = rng_new.End - 1
+                        rng_new.Text = new_text
+                        if c.get("bold") is not None:
+                            rng_new.Font.Bold = bool(c["bold"])
+                        if c.get("italic") is not None:
+                            rng_new.Font.Italic = bool(c["italic"])
 
                     fresh_outline = _get_local_outline(doc, target_index)
                     return {
@@ -217,21 +224,24 @@ class EditTools:
                             pass
                         executed.append(f"#{idx} Added Heading (level {level}): \"{text[:40]}\"")
 
-                    elif act_type in ("paragraph", "list_item"):
-                        text = str(act.get("text", ""))
+                    elif act_type in ("paragraph", "list_item", "hyperlink"):
+                        text = f"[{act.get('text', act.get('url', ''))}]({act['url']})" if act_type == "hyperlink" else str(act.get("text", ""))
                         default_style = "List Bullet" if act_type == "list_item" else "Normal"
                         style = str(act.get("style", default_style))
                         end_rng = doc.Range(doc.Content.End - 1, doc.Content.End - 1)
                         p = doc.Paragraphs.Add(Range=end_rng)
-                        p.Range.Text = text + "\n"
+                        if has_inline_links(text):
+                            populate_word_paragraph_text(doc, p, text, bold=act.get("bold"), italic=act.get("italic"))
+                        else:
+                            p.Range.Text = text + "\n"
+                            if act.get("bold") is not None:
+                                p.Range.Font.Bold = bool(act["bold"])
+                            if act.get("italic") is not None:
+                                p.Range.Font.Italic = bool(act["italic"])
                         try:
                             p.Style = style
                         except Exception:
                             pass
-                        if act.get("bold") is not None:
-                            p.Range.Font.Bold = bool(act["bold"])
-                        if act.get("italic") is not None:
-                            p.Range.Font.Italic = bool(act["italic"])
                         executed.append(f"#{idx} Added Paragraph: \"{text[:40]}\"")
 
                     elif act_type == "table":

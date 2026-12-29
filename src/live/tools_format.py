@@ -174,6 +174,7 @@ class FormatTools:
         repeat_header: bool = True,
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
+        cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
     ) -> Dict[str, Any]:
         """Normalize borders, header shading, pagination, and font for tables in the active Word document."""
         def _format() -> Dict[str, Any]:
@@ -247,6 +248,14 @@ class FormatTools:
                                 rng.Font.Size = font_size_pt
                         except Exception:
                             pass
+
+                    if cell_alignment:
+                        align_val = {"left": 0, "center": 1, "right": 2, "justify": 3, "both": 3}.get(cell_alignment.lower())
+                        if align_val is not None:
+                            try:
+                                tbl.Range.ParagraphFormat.Alignment = align_val
+                            except Exception:
+                                pass
 
             return {
                 "status": "success",

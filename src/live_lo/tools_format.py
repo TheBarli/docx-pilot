@@ -208,10 +208,15 @@ class FormatTools:
         repeat_header: bool = True,
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
+        cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
     ) -> Dict[str, Any]:
         """Normalize borders, header shading, pagination, and font for UNO TextTables."""
         def _format() -> Dict[str, Any]:
+            from com.sun.star.style.ParagraphAdjust import BLOCK, CENTER, LEFT, RIGHT  # type: ignore
             from com.sun.star.table import BorderLine2  # type: ignore
+
+            align_map = {"left": LEFT, "center": CENTER, "right": RIGHT, "justify": BLOCK, "both": BLOCK}
+            target_align = align_map.get(cell_alignment.lower()) if cell_alignment else None
 
             path = Path(file_path)
             vmap = _build_visible_map(doc)
@@ -287,6 +292,11 @@ class FormatTools:
                             try:
                                 cell = tbl.getCellByPosition(c_idx, r_idx)
                                 _set_cell_formatting(cell, font_name, font_size_pt)
+                                if target_align is not None:
+                                    c_cur = cell.getText().createTextCursor()
+                                    c_cur.gotoStart(False)
+                                    c_cur.gotoEnd(True)
+                                    c_cur.setPropertyValue("ParaAdjust", target_align)
                                 for attr in ("TopBorder", "BottomBorder"):
                                     cell.setPropertyValue(attr, border_line)
                                 for attr in ("LeftBorder", "RightBorder"):
