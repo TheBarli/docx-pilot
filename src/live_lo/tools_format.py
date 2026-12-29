@@ -208,10 +208,15 @@ class FormatTools:
         repeat_header: bool = True,
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
+        cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
     ) -> Dict[str, Any]:
         """Normalize borders, header shading, pagination, and font for UNO TextTables."""
         def _format() -> Dict[str, Any]:
+            from com.sun.star.style.ParagraphAdjust import BLOCK, CENTER, LEFT, RIGHT  # type: ignore
             from com.sun.star.table import BorderLine2  # type: ignore
+
+            align_map = {"left": LEFT, "center": CENTER, "right": RIGHT, "justify": BLOCK, "both": BLOCK}
+            target_align = align_map.get(cell_alignment.lower()) if cell_alignment else None
 
             path = Path(file_path)
             vmap = _build_visible_map(doc)
@@ -287,6 +292,11 @@ class FormatTools:
                             try:
                                 cell = tbl.getCellByPosition(c_idx, r_idx)
                                 _set_cell_formatting(cell, font_name, font_size_pt)
+                                if target_align is not None:
+                                    c_cur = cell.getText().createTextCursor()
+                                    c_cur.gotoStart(False)
+                                    c_cur.gotoEnd(True)
+                                    c_cur.setPropertyValue("ParaAdjust", target_align)
                                 for attr in ("TopBorder", "BottomBorder"):
                                     cell.setPropertyValue(attr, border_line)
                                 for attr in ("LeftBorder", "RightBorder"):
@@ -318,7 +328,10 @@ class FormatTools:
         normalize_all_colors_black: bool = False,
         dry_run: bool = False,
     ) -> Dict[str, Any]:
-        """Automated hygiene primitive for active LibreOffice document."""
+        """Automated hygiene primitive for active LibreOffice document.
+
+        Note: ``extract_single_image_tables`` is supported in headless mode only.
+        """
         def _clean() -> Dict[str, Any]:
             path = Path(file_path)
             empty_tables_removed = 0
@@ -378,8 +391,9 @@ class FormatTools:
                         p = entry["para"]
                         # Skip paragraphs that carry page breaks or anchored objects
                         try:
-                            btype = int(getattr(p, "BreakType", 0) or 0)
-                            if btype != 0:
+                            bt = getattr(p, "BreakType", None)
+                            bt_val = getattr(bt, "value", bt)
+                            if bt_val not in (None, 0, "NONE"):
                                 continue
                         except Exception:
                             pass
@@ -403,6 +417,31 @@ class FormatTools:
                             except Exception:
                                 continue
                         empty_paragraphs_removed += 1
+
+                if max_consecutive_breaks is not None:
+                    vmap_brk = _build_visible_map(doc)
+                    consecutive_breaks = 0
+                    for entry in vmap_brk["paragraphs"]:
+                        p = entry["para"]
+                        try:
+                            bt = getattr(p, "BreakType", None)
+                            bt_val = getattr(bt, "value", bt)
+                            is_page_break = bt_val in ("PAGE_BEFORE", "PAGE_AFTER", "PAGE_BOTH", 4, 5, 6)
+                        except Exception:
+                            is_page_break = False
+
+                        if is_page_break:
+                            consecutive_breaks += 1
+                            if consecutive_breaks > max_consecutive_breaks:
+                                if not dry_run:
+                                    try:
+                                        from com.sun.star.style.BreakType import NONE as BT_NONE  # type: ignore
+                                        p.setPropertyValue("BreakType", BT_NONE)
+                                    except Exception:
+                                        p.setPropertyValue("BreakType", 0)
+                                page_breaks_cleaned += 1
+                        elif entry["text"].strip():
+                            consecutive_breaks = 0
 
                 if normalize_all_colors_black and not dry_run:
                     try:

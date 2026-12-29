@@ -294,6 +294,7 @@ def format_table_grid(
     repeat_header: bool = True,
     font_name: Optional[str] = "Times New Roman",
     font_size_pt: Optional[float] = 11.0,
+    cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
 ) -> Dict[str, Any]:
     """Normalizes table borders, row pagination properties, header shading, and cell padding.
 
@@ -307,6 +308,7 @@ def format_table_grid(
         repeat_header: Repeat header row on new pages (<w:tblHeader/>).
         font_name: Optional font name for table text (e.g. 'Times New Roman').
         font_size_pt: Optional font size for table text in points (e.g. 11.0).
+        cell_alignment: Optional paragraph alignment for table cells ('left', 'center', 'right', 'justify', 'both').
     """
     return _dispatch_tool(
         "format_table_grid",
@@ -320,6 +322,7 @@ def format_table_grid(
         repeat_header=repeat_header,
         font_name=font_name,
         font_size_pt=font_size_pt,
+        cell_alignment=cell_alignment,
     )
 
 

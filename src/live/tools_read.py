@@ -7,7 +7,11 @@ from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.constants import OUTLINE_LINE_LIMIT
 from src.live.indexer import _build_visible_map
-from src.live.outline_xml import try_build_outline_from_word_openxml
+from src.live.openxml_reader import (
+    try_build_outline_from_word_openxml,
+    try_read_full_from_word_openxml,
+    try_read_table_from_word_openxml,
+)
 from src.live.worker import com_worker
 
 
@@ -28,6 +32,16 @@ class ReadTools:
                 fast_outline = try_build_outline_from_word_openxml(doc, path)
                 if fast_outline is not None:
                     return fast_outline
+            elif mode == "full":
+                fast_full = try_read_full_from_word_openxml(doc, path)
+                if fast_full is not None:
+                    return fast_full
+            elif mode == "table":
+                if table_index is None:
+                    raise ValueError("table_index (0-based) is required when mode='table'")
+                fast_table = try_read_table_from_word_openxml(doc, table_index)
+                if fast_table is not None:
+                    return fast_table
 
             vmap = _build_visible_map(doc)
             body_indices = vmap["indices"]

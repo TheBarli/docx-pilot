@@ -12,7 +12,7 @@ from lxml import etree
 
 from src.core.constants import PPR_ORDER, RPR_ORDER, STYLE_ORDER, W_NS
 from src.core.paths import normalize_path
-from src.headless.xml_helpers import reorder_children
+from src.headless.xml_helpers import apply_cell_alignment, reorder_children
 
 
 class FormatTools:
@@ -245,6 +245,7 @@ class FormatTools:
         repeat_header: bool = True,
         font_name: Optional[str] = "Times New Roman",
         font_size_pt: Optional[float] = 11.0,
+        cell_alignment: Optional[Literal["left", "center", "right", "justify", "both"]] = None,
     ) -> Dict[str, Any]:
         """Normalize table borders, row pagination properties, header shading, and cell padding."""
         path = normalize_path(file_path)
@@ -325,6 +326,8 @@ class FormatTools:
                             shd.attrib[f"{{{W_NS}}}fill"] = str(header_shading).replace("#", "")
                         else:
                             shd.attrib[f"{{{W_NS}}}fill"] = "FFFFFF"
+
+                        apply_cell_alignment(cell, cell_alignment)
 
                         if font_name or font_size_pt:
                             for cp in cell.findall(".//w:p", namespaces={"w": W_NS}):

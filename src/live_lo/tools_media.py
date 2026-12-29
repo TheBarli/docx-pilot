@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
+from src.core.media import render_pdf_pages
 from src.core.paths import normalize_path
 from src.live_lo.indexer import _build_visible_map, _get_local_outline, _get_para_entry
 from src.live_lo.router import get_remote_context
@@ -222,20 +221,9 @@ class MediaTools:
         if not pdf_path.is_file():
             raise RuntimeError(f"LibreOffice UNO did not produce expected PDF: {pdf_path}")
 
-        rendered_pages: List[str] = []
-        if render_pngs:
-            pdftoppm = shutil.which("pdftoppm")
-            if not pdftoppm:
-                raise RuntimeError("pdftoppm is required on PATH when render_pngs=True.")
-            prefix = out_dir / f"{src_path.stem}_page"
-            subprocess.run(
-                [pdftoppm, "-png", "-r", str(int(dpi)), str(pdf_path), str(prefix)],
-                check=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            rendered_pages = sorted(str(p) for p in out_dir.glob(f"{src_path.stem}_page-*.png"))
+        rendered_pages: List[str] = (
+            render_pdf_pages(pdf_path, out_dir, src_path.stem, dpi=dpi) if render_pngs else []
+        )
 
         return {
             "status": "success",

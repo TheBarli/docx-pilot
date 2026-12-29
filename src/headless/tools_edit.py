@@ -18,8 +18,14 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
+from src.core.links import has_inline_links
 from src.core.paths import normalize_path
-from src.headless.xml_helpers import get_or_create_document, populate_paragraph_with_image
+from src.headless.xml_helpers import (
+    append_hyperlink,
+    get_or_create_document,
+    populate_paragraph_text,
+    populate_paragraph_with_image,
+)
 
 
 class EditTools:
@@ -53,21 +59,21 @@ class EditTools:
                 executed.append(f"#{idx} Added Heading (level {level}): \"{text[:40]}\"")
 
             elif act_type == "paragraph":
-                text = act.get("text", "")
-                style = act.get("style", "Normal")
+                text, style = act.get("text", ""), act.get("style", "Normal")
                 p = doc.add_paragraph(style=style)
-                run = p.add_run(text)
-                if act.get("bold"):
-                    run.bold = True
-                if act.get("italic"):
-                    run.italic = True
+                populate_paragraph_text(p, text, bold=act.get("bold"), italic=act.get("italic"))
                 executed.append(f"#{idx} Added Paragraph ({style}): \"{text[:40]}\"")
 
             elif act_type == "list_item":
-                text = act.get("text", "")
-                style = act.get("style", "List Bullet")
-                doc.add_paragraph(text, style=style)
+                text, style = act.get("text", ""), act.get("style", "List Bullet")
+                p = doc.add_paragraph(style=style)
+                populate_paragraph_text(p, text, bold=act.get("bold"), italic=act.get("italic"))
                 executed.append(f"#{idx} Added List Item ({style}): \"{text[:40]}\"")
+
+            elif act_type == "hyperlink":
+                p = doc.add_paragraph(style=act.get("style", "Normal"))
+                append_hyperlink(p, str(act.get("text", act.get("url", ""))), str(act["url"]), bold=act.get("bold"), italic=act.get("italic"))
+                executed.append(f"#{idx} Added Hyperlink: \"{str(act.get('text', ''))[:40]}\"")
 
             elif act_type == "table":
                 headers: List[str] = act.get("headers", [])
@@ -196,15 +202,21 @@ class EditTools:
                 }
 
             new_text = content.get("text", "")
-            target_p.text = new_text
+            target_p.text = ""
+            if c_type == "hyperlink":
+                append_hyperlink(target_p, str(content.get("text", content.get("url", ""))), str(content["url"]), bold=content.get("bold"), italic=content.get("italic"))
+            elif has_inline_links(new_text):
+                populate_paragraph_text(target_p, new_text, bold=content.get("bold"), italic=content.get("italic"))
+            else:
+                target_p.text = new_text
+                if content.get("bold") or content.get("italic"):
+                    for run in target_p.runs:
+                        if content.get("bold") is not None:
+                            run.bold = bool(content["bold"])
+                        if content.get("italic") is not None:
+                            run.italic = bool(content["italic"])
             if "style" in content:
                 target_p.style = content["style"]
-            if content.get("bold") or content.get("italic"):
-                for run in target_p.runs:
-                    if content.get("bold") is not None:
-                        run.bold = bool(content["bold"])
-                    if content.get("italic") is not None:
-                        run.italic = bool(content["italic"])
             doc.save(str(path))
             start_p = max(0, target_index - 2)
             end_p = min(len(doc.paragraphs), target_index + 3)
@@ -276,20 +288,14 @@ class EditTools:
                 else:
                     target_p._p.addnext(temp_p._p)
 
-            else:  # paragraph or list_item
-                text = content.get("text", "")
-                style = content.get("style", "Normal")
-                temp_p = doc.add_paragraph(text, style=style)
-                if content.get("bold") or content.get("italic"):
-                    for run in temp_p.runs:
-                        if content.get("bold"):
-                            run.bold = True
-                        if content.get("italic"):
-                            run.italic = True
-                if action == "insert_before":
-                    target_p._p.addprevious(temp_p._p)
+            else:  # paragraph, list_item, or hyperlink
+                text, style = content.get("text", ""), content.get("style", "Normal")
+                temp_p = doc.add_paragraph(style=style)
+                if c_type == "hyperlink":
+                    append_hyperlink(temp_p, str(content.get("text", content.get("url", ""))), str(content["url"]), bold=content.get("bold"), italic=content.get("italic"))
                 else:
-                    target_p._p.addnext(temp_p._p)
+                    populate_paragraph_text(temp_p, text, bold=content.get("bold"), italic=content.get("italic"))
+                (target_p._p.addprevious if action == "insert_before" else target_p._p.addnext)(temp_p._p)
 
             doc.save(str(path))
             start_p = max(0, target_index - 2)

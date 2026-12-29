@@ -6,7 +6,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional, Union
 
 from src.core.exceptions import LiveWordError
+from src.core.links import has_inline_links
 from src.live_lo.indexer import _build_visible_map, _get_local_outline, _get_para_entry, resolve_lo_style_name
+from src.live_lo.links import populate_uno_paragraph_text
 from src.live_lo.tools_media import insert_uno_image_at_cursor
 from src.live_lo.undo import live_call
 from src.live_lo.worker import uno_worker
@@ -195,15 +197,20 @@ class EditTools:
 
                 if action == "replace":
                     c = content or {}
-                    new_text = str(c.get("text", ""))
-                    cur = text_obj.createTextCursorByRange(p.getStart())
-                    cur.gotoRange(p.getEnd(), True)
-                    cur.setString(new_text)
-
-                    if "style" in c:
-                        _set_cursor_style(doc, cur, str(c["style"]))
-                    if c.get("bold") is not None or c.get("italic") is not None:
-                        _apply_char_formatting(cur, bold=c.get("bold"), italic=c.get("italic"))
+                    c_type = str(c.get("type", "paragraph")).lower()
+                    new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
+                    if has_inline_links(new_text):
+                        populate_uno_paragraph_text(text_obj, p, new_text, bold=c.get("bold"), italic=c.get("italic"), apply_char_formatting=_apply_char_formatting)
+                        if "style" in c:
+                            _set_cursor_style(doc, p, str(c["style"]))
+                    else:
+                        cur = text_obj.createTextCursorByRange(p.getStart())
+                        cur.gotoRange(p.getEnd(), True)
+                        cur.setString(new_text)
+                        if "style" in c:
+                            _set_cursor_style(doc, cur, str(c["style"]))
+                        if c.get("bold") is not None or c.get("italic") is not None:
+                            _apply_char_formatting(cur, bold=c.get("bold"), italic=c.get("italic"))
 
                     fresh_outline = _get_local_outline(doc, target_index)
                     return {
@@ -227,32 +234,29 @@ class EditTools:
                             text_obj.insertControlCharacter(cur, PARAGRAPH_BREAK, False)
                         _populate_uno_table(doc, cur, c)
                     else:
-                        new_text = str(c.get("text", ""))
+                        new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
                         if c_type == "heading":
-                            level = int(c.get("level", 1))
-                            style = f"Heading {level}"
+                            style = f"Heading {int(c.get('level', 1))}"
                         else:
-                            default_style = "List Bullet" if c_type == "list_item" else "Normal"
-                            style = str(c.get("style", default_style))
+                            style = str(c.get("style", "List Bullet" if c_type == "list_item" else "Normal"))
 
                         if action == "insert_before":
                             cur = text_obj.createTextCursorByRange(p.getStart())
                             text_obj.insertControlCharacter(cur, PARAGRAPH_BREAK, False)
                             cur = text_obj.createTextCursorByRange(p.getStart())
-                            # Re-anchor before the newly inserted break by moving back to previous paragraph
                             cur.goLeft(1, False)
-                            text_obj.insertString(cur, new_text, False)
-                            fmt_cur = text_obj.createTextCursorByRange(cur)
-                            fmt_cur.gotoStartOfParagraph(True)
                         else:
                             cur = text_obj.createTextCursorByRange(p.getEnd())
                             text_obj.insertControlCharacter(cur, PARAGRAPH_BREAK, False)
-                            text_obj.insertString(cur, new_text, False)
-                            fmt_cur = text_obj.createTextCursorByRange(cur)
-                            fmt_cur.gotoStartOfParagraph(True)
 
+                        if has_inline_links(new_text):
+                            populate_uno_paragraph_text(text_obj, cur, new_text, bold=c.get("bold"), italic=c.get("italic"), clear=False, apply_char_formatting=_apply_char_formatting)
+                        else:
+                            text_obj.insertString(cur, new_text, False)
+                        fmt_cur = text_obj.createTextCursorByRange(cur)
+                        fmt_cur.gotoStartOfParagraph(True)
                         _set_cursor_style(doc, fmt_cur, style)
-                        if c.get("bold") is not None or c.get("italic") is not None:
+                        if not has_inline_links(new_text) and (c.get("bold") is not None or c.get("italic") is not None):
                             _apply_char_formatting(fmt_cur, bold=c.get("bold"), italic=c.get("italic"))
 
                     fresh_outline = _get_local_outline(doc, target_index)
@@ -405,23 +409,25 @@ class EditTools:
                 for idx, act in enumerate(actions):
                     act_type = str(act.get("type", "")).lower()
 
-                    if act_type in ("heading", "paragraph", "list_item"):
+                    if act_type in ("heading", "paragraph", "list_item", "hyperlink"):
                         if act_type == "heading":
-                            text = str(act.get("text", ""))
-                            level = int(act.get("level", 1))
-                            style = f"Heading {level}"
-                            label = f"#{idx} Added Heading (level {level}): \"{text[:40]}\""
+                            text, level = str(act.get("text", "")), int(act.get("level", 1))
+                            style, label = f"Heading {level}", f"#{idx} Added Heading (level {level}): \"{text[:40]}\""
+                        elif act_type == "hyperlink":
+                            text = f"[{act.get('text', act.get('url', ''))}]({act['url']})"
+                            style, label = str(act.get("style", "Normal")), f"#{idx} Added Hyperlink: \"{str(act.get('text', ''))[:40]}\""
                         else:
                             text = str(act.get("text", ""))
-                            default_style = "List Bullet" if act_type == "list_item" else "Normal"
-                            style = str(act.get("style", default_style))
+                            style = str(act.get("style", "List Bullet" if act_type == "list_item" else "Normal"))
                             label = f"#{idx} Added Paragraph: \"{text[:40]}\""
-
                         target_el = _append_paragraph()
-                        target_el.setString(text)
+                        if has_inline_links(text):
+                            populate_uno_paragraph_text(text_obj, target_el, text, bold=act.get("bold"), italic=act.get("italic"), apply_char_formatting=_apply_char_formatting)
+                        else:
+                            target_el.setString(text)
+                            if act.get("bold") is not None or act.get("italic") is not None:
+                                _apply_char_formatting(target_el, bold=act.get("bold"), italic=act.get("italic"))
                         _set_cursor_style(doc, target_el, style)
-                        if act.get("bold") is not None or act.get("italic") is not None:
-                            _apply_char_formatting(target_el, bold=act.get("bold"), italic=act.get("italic"))
                         executed.append(label)
 
                     elif act_type == "table":
