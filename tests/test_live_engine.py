@@ -6,7 +6,6 @@ Auto-skips gracefully if Word is not running.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import Any, Generator
 import pytest
@@ -19,7 +18,6 @@ from src.live_engine import (
     find_open_document,
     pick_backend,
     paths_match,
-    LiveWordError,
 )
 
 if HAS_COM:

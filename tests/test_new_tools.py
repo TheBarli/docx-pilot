@@ -18,11 +18,9 @@ from docx import Document
 from src.oxml_engine import (
     DocxEngine,
     normalize_path,
-    PROJECT_ROOT,
     W_NS,
     PPR_ORDER,
     RPR_ORDER,
-    STYLE_ORDER,
 )
 
 # ---------------------------------------------------------------------------
@@ -228,7 +226,6 @@ class TestUpdateStyles:
 
         order_map_rpr = {tag: i for i, tag in enumerate(RPR_ORDER)}
         order_map_ppr = {tag: i for i, tag in enumerate(PPR_ORDER)}
-        order_map_style = {tag: i for i, tag in enumerate(STYLE_ORDER)}
 
         def local_tag(el):
             return el.tag.split("}")[-1] if "}" in el.tag else el.tag
@@ -460,8 +457,6 @@ class TestCleanStructure:
         docx_path = _make_docx(tmp_path)
         DocxEngine.update_styles(docx_path, styles_config={"Normal": {"color": "FF0000"}})
         DocxEngine.clean_structure(docx_path, normalize_all_colors_black=True, remove_empty_paragraphs=False)
-        styles_xml = _read_styles_xml(docx_path)
-        # All color elements in styles.xml should now be 000000
         # (clean_structure only touches document.xml colors, so check there)
         doc_xml = _read_doc_xml(docx_path)
         for c in doc_xml.findall(".//w:color", namespaces={"w": W_NS}):
@@ -473,18 +468,6 @@ class TestCleanStructure:
         DocxEngine.clean_structure(docx_path, normalize_all_colors_black=False, remove_empty_paragraphs=False)
         # Simply assert no exception and file is valid
         _roundtrip(docx_path)
-
-    def test_dry_run_leaves_document_intact(self, tmp_path: Path):
-        docx_path = _make_docx(tmp_path)
-        res_dry = DocxEngine.clean_structure(docx_path, remove_empty_paragraphs=True, dry_run=True)
-        assert res_dry['status'] == 'success'
-        assert res_dry['dry_run'] is True
-        assert res_dry['empty_paragraphs_removed'] >= 2
-
-        # Second run without dry_run should still find and remove them
-        res_real = DocxEngine.clean_structure(docx_path, remove_empty_paragraphs=True, dry_run=False)
-        assert res_real['dry_run'] is False
-        assert res_real['empty_paragraphs_removed'] >= 2
 
     def test_dry_run_leaves_document_intact(self, tmp_path: Path):
         docx_path = _make_docx(tmp_path)

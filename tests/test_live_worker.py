@@ -9,8 +9,6 @@ from pathlib import Path
 from src.live_engine import (
     ComWorker,
     LiveWordError,
-    ERROR_MESSAGES,
-    _norm,
     paths_match,
     has_word_lock_file,
     pick_backend,

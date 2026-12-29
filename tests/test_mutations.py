@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import pytest
-from src.oxml_engine import DocxEngine, normalize_path
+from src.oxml_engine import DocxEngine
 
 
 @pytest.fixture

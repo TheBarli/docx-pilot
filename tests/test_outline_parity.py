@@ -3,7 +3,6 @@
 import statistics
 import time
 from pathlib import Path
-from typing import Any, Generator
 import pytest
 win32com_client = pytest.importorskip("win32com.client")
 

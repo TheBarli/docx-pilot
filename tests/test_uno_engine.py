@@ -7,7 +7,6 @@ import socket
 import statistics
 import struct
 import subprocess
-import tempfile
 import time
 import zlib
 from pathlib import Path
@@ -23,7 +22,6 @@ from src.live_lo.router import get_remote_context
 from src.oxml_engine import DocxEngine
 from src.server import (
     clean_structure,
-    compose_document,
     export_pdf,
     format_table_grid,
     insert_image,
