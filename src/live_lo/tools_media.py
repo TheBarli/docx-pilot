@@ -88,6 +88,34 @@ def insert_uno_image_at_cursor(
     return img_p
 
 
+def apply_uno_image_mutation(
+    doc: Any,
+    text_obj: Any,
+    para: Any,
+    action: str,
+    content: Dict[str, Any],
+) -> Path:
+    """Apply an image ``replace``/``insert_before``/``insert_after`` mutation on a UNO paragraph."""
+    img_path = content.get("image_path") or content.get("path")
+    if not img_path:
+        raise ValueError("Image content requires 'image_path'")
+    if action == "replace":
+        cur = text_obj.createTextCursorByRange(para.getStart())
+        cur.gotoRange(para.getEnd(), True)
+        cur.setString("")
+    else:
+        cur = text_obj.createTextCursorByRange(para.getStart() if action == "insert_before" else para.getEnd())
+        text_obj.insertControlCharacter(cur, PARAGRAPH_BREAK, False)
+        if action == "insert_before":
+            cur = text_obj.createTextCursorByRange(para.getStart())
+            cur.goLeft(1, False)
+    return insert_uno_image_at_cursor(
+        doc, text_obj, cur, img_path,
+        width_inches=content.get("width_inches", 6.0),
+        align=content.get("align", "center"),
+    )
+
+
 class MediaTools:
     """Media insertion and live PDF export mixin for LiveLibreOfficeEngine."""
 

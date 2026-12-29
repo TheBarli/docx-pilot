@@ -9,6 +9,7 @@ from src.core.exceptions import ERROR_MESSAGES, LiveWordError
 from src.core.links import has_inline_links
 from src.live.indexer import WD_REVISION_DELETE, _build_visible_map, _get_local_outline
 from src.live.links import populate_word_paragraph_text
+from src.live.tools_media import insert_word_image_at_range
 from src.live.undo import live_call
 from src.live.worker import com_worker
 
@@ -53,6 +54,29 @@ class EditTools:
                 if action == "replace":
                     c = content or {}
                     c_type = str(c.get("type", "paragraph")).lower()
+                    if c_type == "image":
+                        img_path = c.get("image_path") or c.get("path")
+                        if not img_path:
+                            raise ValueError("Image content requires 'image_path'")
+                        rng = p.Range
+                        if rng.End > rng.Start:
+                            rng.End = rng.End - 1
+                        rng.Text = ""
+                        rng.Collapse(1)  # wdCollapseStart
+                        img_p = insert_word_image_at_range(
+                            doc, rng, img_path,
+                            width_inches=c.get("width_inches", 6.0),
+                            align=c.get("align", "center"),
+                            para=p,
+                        )
+                        return {
+                            "status": "success",
+                            "action": "replace",
+                            "target_index": target_index,
+                            "file_path": str(path),
+                            "image_path": str(img_p),
+                            "local_outline": _get_local_outline(doc, target_index),
+                        }
                     new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
                     if has_inline_links(new_text):
                         populate_word_paragraph_text(doc, p, new_text, bold=c.get("bold"), italic=c.get("italic"))
@@ -84,15 +108,38 @@ class EditTools:
                 if action in ("insert_before", "insert_after"):
                     c = content or {}
                     c_type = str(c.get("type", "paragraph")).lower()
-                    new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
-                    style = c.get("style", "Normal")
-
                     if action == "insert_before":
                         new_p = doc.Paragraphs.Add(p.Range)
                     else:
                         rng = p.Range
                         collapse_rng = doc.Range(rng.End, rng.End)
                         new_p = doc.Paragraphs.Add(collapse_rng)
+
+                    if c_type == "image":
+                        img_path = c.get("image_path") or c.get("path")
+                        if not img_path:
+                            raise ValueError("Image content requires 'image_path'")
+                        rng_new = new_p.Range
+                        if rng_new.End > rng_new.Start:
+                            rng_new.End = rng_new.End - 1
+                        rng_new.Text = ""
+                        rng_new.Collapse(1)  # wdCollapseStart
+                        insert_word_image_at_range(
+                            doc, rng_new, img_path,
+                            width_inches=c.get("width_inches", 6.0),
+                            align=c.get("align", "center"),
+                            para=new_p,
+                        )
+                        return {
+                            "status": "success",
+                            "action": action,
+                            "target_index": target_index,
+                            "file_path": str(path),
+                            "local_outline": _get_local_outline(doc, target_index),
+                        }
+
+                    new_text = f"[{c.get('text', c.get('url', ''))}]({c['url']})" if c_type == "hyperlink" else str(c.get("text", ""))
+                    style = c.get("style", "Normal")
 
                     try:
                         new_p.Style = style
@@ -266,6 +313,25 @@ class EditTools:
                                     tbl.Cell(curr_r, c_i + 1).Range.Text = str(val)
                             curr_r += 1
                         executed.append(f"#{idx} Added Table ({num_rows}x{num_cols})")
+
+                    elif act_type == "image":
+                        img_path = act.get("image_path") or act.get("path")
+                        if not img_path:
+                            raise ValueError(f"Image action at index {idx} requires 'image_path'")
+                        end_rng = doc.Range(doc.Content.End - 1, doc.Content.End - 1)
+                        p = doc.Paragraphs.Add(Range=end_rng)
+                        rng_img = p.Range
+                        if rng_img.End > rng_img.Start:
+                            rng_img.End = rng_img.End - 1
+                        rng_img.Text = ""
+                        rng_img.Collapse(1)  # wdCollapseStart
+                        insert_word_image_at_range(
+                            doc, rng_img, img_path,
+                            width_inches=act.get("width_inches", 6.0),
+                            align=act.get("align", "center"),
+                            para=p,
+                        )
+                        executed.append(f"#{idx} Added Image: {Path(img_path).name}")
 
                     elif act_type == "page_break":
                         end_rng = doc.Range(doc.Content.End - 1, doc.Content.End - 1)

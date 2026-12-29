@@ -7,6 +7,7 @@ and Headless (python-docx/lxml) backends for token-efficient document manipulati
 
 import datetime
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -72,8 +73,11 @@ def create_backup(file_path: Union[str, Path]) -> Optional[Path]:
         return None
 
     try:
-        stem_pattern = f"{p.stem}_*{p.suffix}"
-        existing = sorted(backup_dir.glob(stem_pattern), key=lambda x: x.stat().st_mtime)
+        stem_re = re.compile(rf"^{re.escape(p.stem)}_\d{{8}}_\d{{6}}_\d{{6}}{re.escape(p.suffix)}$")
+        existing = sorted(
+            (x for x in backup_dir.iterdir() if x.is_file() and stem_re.match(x.name)),
+            key=lambda x: x.stat().st_mtime,
+        )
         if len(existing) > BACKUP_KEEP:
             for old in existing[:-BACKUP_KEEP]:
                 try:
@@ -160,7 +164,9 @@ def compose_document(
             - {"type": "heading", "text": "Section 1", "level": 1} (levels 1-9)
             - {"type": "paragraph", "text": "Hello world", "style": "Normal", "bold": False, "italic": False}
             - {"type": "list_item", "text": "Bullet point", "style": "List Bullet"}
+            - {"type": "hyperlink", "text": "Docs", "url": "https://example.com", "bold": False, "italic": False}
             - {"type": "table", "headers": ["Col 0", "Col 1"], "rows": [["val0", "val1"]], "style": "Table Grid"}
+            - {"type": "image", "image_path": "path/to/img.png", "width_inches": 6.0, "align": "center"}
             - {"type": "page_break"}
         create_if_missing: If True, creates the document if it doesn't already exist.
     """
@@ -193,7 +199,9 @@ def mutate_element(
             - "delete": Deletes the target paragraph completely from the XML tree.
             - "replace": Replaces the target paragraph's text/style in place.
         content: Content dictionary for insertion/replacement (e.g. {"type": "paragraph", "text": "...", "bold": True},
-                 or {"type": "heading", "text": "...", "level": 2}, or {"type": "table", "headers": [...], "rows": [...]}).
+                 {"type": "heading", "text": "...", "level": 2}, {"type": "hyperlink", "text": "...", "url": "https://..."},
+                 {"type": "image", "image_path": "path/to/img.png", "width_inches": 6.0, "align": "center"},
+                 or {"type": "table", "headers": [...], "rows": [...]}).
     """
     return _dispatch_tool(
         "mutate_element",
@@ -331,7 +339,7 @@ def clean_structure(
     file_path: str,
     remove_empty_paragraphs: bool = True,
     remove_empty_tables: bool = True,
-    extract_single_image_tables: bool = True,
+    extract_single_image_tables: bool = False,
     max_consecutive_breaks: int = 1,
     normalize_all_colors_black: bool = False,
     dry_run: bool = False,
@@ -340,11 +348,11 @@ def clean_structure(
 
     Parameters:
         file_path: Path to the .docx file.
-        remove_empty_paragraphs: Strip paragraphs with no text, drawings, or page breaks.
-        remove_empty_tables: Remove tables containing 0 text and 0 images/drawings.
-        extract_single_image_tables: Move images out of single-image container tables and remove the table.
+        remove_empty_paragraphs: Strip paragraphs with no text, math, OLE objects, media, fields, bookmarks, or breaks.
+        remove_empty_tables: Remove tables containing no text, math, OLE objects, media, fields, or bookmarks.
+        extract_single_image_tables: Unwrap 1x1 tables holding exactly one image (w:drawing/w:pict) and no text (default False).
         max_consecutive_breaks: Maximum allowed consecutive page breaks (removes extras).
-        normalize_all_colors_black: Force all font color tags in document.xml to #000000.
+        normalize_all_colors_black: Force non-hyperlink font colors to #000000.
         dry_run: If True, calculates and reports cleanable items without modifying document.
     """
     return _dispatch_tool(

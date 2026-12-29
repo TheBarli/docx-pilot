@@ -11,6 +11,52 @@ from src.live.undo import live_call
 from src.live.worker import com_worker
 
 
+_WORD_ALIGN_MAP = {
+    "left": 0,      # wdAlignParagraphLeft
+    "center": 1,    # wdAlignParagraphCenter
+    "right": 2,     # wdAlignParagraphRight
+    "justify": 3,   # wdAlignParagraphJustify
+    "both": 3,      # wdAlignParagraphJustify
+}
+
+
+def insert_word_image_at_range(
+    doc: Any,
+    rng: Any,
+    image_path: Union[str, Path],
+    width_inches: Optional[float] = 6.0,
+    align: Optional[str] = "center",
+    para: Optional[Any] = None,
+) -> Path:
+    """Embed an inline picture at ``rng`` scaled to ``width_inches`` via Word COM."""
+    img_p = Path(image_path).expanduser().resolve()
+    if not img_p.is_file():
+        raise FileNotFoundError(f"Image file not found: {img_p}")
+
+    if align and align.lower() in _WORD_ALIGN_MAP:
+        try:
+            if para is not None:
+                para.Alignment = _WORD_ALIGN_MAP[align.lower()]
+            else:
+                rng.ParagraphFormat.Alignment = _WORD_ALIGN_MAP[align.lower()]
+        except Exception:
+            pass
+
+    shape = doc.InlineShapes.AddPicture(
+        FileName=str(img_p),
+        LinkToFile=False,
+        SaveWithDocument=True,
+        Range=rng,
+    )
+    try:
+        shape.LockAspectRatio = -1  # msoTrue
+    except Exception:
+        pass
+    if width_inches is not None:
+        shape.Width = float(width_inches) * 72.0
+    return img_p
+
+
 class MediaTools:
     """Media insertion mixin for LiveWordEngine."""
 
@@ -34,35 +80,9 @@ class MediaTools:
                 raise FileNotFoundError(f"Image file not found: {img_p}")
 
             path = Path(file_path)
-            align_map = {
-                "left": 0,      # wdAlignParagraphLeft
-                "center": 1,    # wdAlignParagraphCenter
-                "right": 2,     # wdAlignParagraphRight
-                "justify": 3,   # wdAlignParagraphJustify
-                "both": 3,      # wdAlignParagraphJustify
-            }
 
             def _add_picture_at_range(rng: Any, para: Optional[Any] = None) -> None:
-                if align and align.lower() in align_map:
-                    try:
-                        if para is not None:
-                            para.Alignment = align_map[align.lower()]
-                        else:
-                            rng.ParagraphFormat.Alignment = align_map[align.lower()]
-                    except Exception:
-                        pass
-                shape = doc.InlineShapes.AddPicture(
-                    FileName=str(img_p),
-                    LinkToFile=False,
-                    SaveWithDocument=True,
-                    Range=rng,
-                )
-                try:
-                    shape.LockAspectRatio = -1  # msoTrue
-                except Exception:
-                    pass
-                if width_inches is not None:
-                    shape.Width = float(width_inches) * 72.0
+                insert_word_image_at_range(doc, rng, img_p, width_inches=width_inches, align=align, para=para)
 
             with live_call(doc, "insert_image", img_p.name, track=True):
                 if table_index is not None:
