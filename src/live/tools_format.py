@@ -277,7 +277,10 @@ class FormatTools:
         normalize_all_colors_black: bool = False,
         dry_run: bool = False,
     ) -> Dict[str, Any]:
-        """Automated hygiene primitive for active Word document removing empty nodes and rogue breaks."""
+        """Automated hygiene primitive for active Word document removing empty nodes and rogue breaks.
+
+        Note: ``extract_single_image_tables`` is supported in headless mode only.
+        """
         def _clean() -> Dict[str, Any]:
             path = Path(file_path)
             empty_tables_removed = 0
@@ -316,6 +319,41 @@ class FormatTools:
                                 empty_paragraphs_removed += 1
                         except Exception:
                             pass
+
+                if max_consecutive_breaks is not None:
+                    try:
+                        p_count = doc.Paragraphs.Count
+                        consecutive = 0
+                        to_delete_idx: List[int] = []
+                        for p_i in range(1, p_count + 1):
+                            p = doc.Paragraphs.Item(p_i)
+                            if p.Range.Information(WD_WITHIN_TABLE):
+                                consecutive = 0
+                                continue
+                            raw_txt = p.Range.Text
+                            break_cnt = raw_txt.count("\x0c")
+                            if break_cnt > 0 and not raw_txt.replace("\x0c", "").rstrip("\r\n\x07").strip():
+                                consecutive += break_cnt
+                                if consecutive > max_consecutive_breaks:
+                                    to_delete_idx.append(p_i)
+                            elif break_cnt > max_consecutive_breaks:
+                                if not dry_run:
+                                    rng = p.Range
+                                    if rng.End > rng.Start:
+                                        rng.End = rng.End - 1
+                                    kept = "\x0c" * max_consecutive_breaks
+                                    parts = rng.Text.split("\x0c")
+                                    rng.Text = kept.join(parts[:max_consecutive_breaks + 1]) + "".join(parts[max_consecutive_breaks + 1:])
+                                page_breaks_cleaned += break_cnt - max_consecutive_breaks
+                                consecutive = max_consecutive_breaks
+                            else:
+                                consecutive = 0
+                        for p_i in reversed(to_delete_idx):
+                            if not dry_run:
+                                doc.Paragraphs.Item(p_i).Range.Delete()
+                            page_breaks_cleaned += 1
+                    except Exception:
+                        pass
 
                 if normalize_all_colors_black and not dry_run:
                     try:

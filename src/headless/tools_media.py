@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from typing import Any, Dict, List, Literal, Optional
 
+from src.core.media import render_pdf_pages
 from src.core.paths import normalize_path
 from src.headless.xml_helpers import get_or_create_document, populate_paragraph_with_image
 
@@ -99,20 +100,9 @@ class MediaTools:
         if not pdf_path.is_file():
             raise RuntimeError(f"LibreOffice did not produce expected PDF: {pdf_path}")
 
-        rendered_pages: List[str] = []
-        if render_pngs:
-            pdftoppm = shutil.which("pdftoppm")
-            if not pdftoppm:
-                raise RuntimeError("pdftoppm is required on PATH when render_pngs=True.")
-            prefix = out_dir / f"{src_path.stem}_page"
-            subprocess.run(
-                [pdftoppm, "-png", "-r", str(int(dpi)), str(pdf_path), str(prefix)],
-                check=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-            rendered_pages = sorted(str(p) for p in out_dir.glob(f"{src_path.stem}_page-*.png"))
+        rendered_pages: List[str] = (
+            render_pdf_pages(pdf_path, out_dir, src_path.stem, dpi=dpi) if render_pngs else []
+        )
 
         return {
             "status": "success",
