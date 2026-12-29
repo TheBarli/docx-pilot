@@ -12,7 +12,14 @@ from lxml import etree
 
 from src.core.constants import PPR_ORDER, RPR_ORDER, STYLE_ORDER, W_NS
 from src.core.paths import normalize_path
-from src.headless.xml_helpers import apply_cell_alignment, reorder_children
+from src.headless.xml_helpers import (
+    apply_cell_alignment,
+    extract_single_image_from_table_xml,
+    is_empty_paragraph_xml,
+    is_empty_table_xml,
+    is_inside_hyperlink,
+    reorder_children,
+)
 
 
 class FormatTools:
@@ -258,7 +265,8 @@ class FormatTools:
         with zipfile.ZipFile(src_bytes, "r") as zin:
             namelist = zin.namelist()
             doc_xml = etree.fromstring(zin.read("word/document.xml"))
-            tables = doc_xml.findall(".//w:tbl", namespaces={"w": W_NS})
+            body = doc_xml.find("w:body", namespaces={"w": W_NS})
+            tables = body.findall("w:tbl", namespaces={"w": W_NS}) if body is not None else []
 
             target_indices = table_indices if table_indices is not None else list(range(len(tables)))
             formatted_count = 0
@@ -373,7 +381,7 @@ class FormatTools:
         file_path: str,
         remove_empty_paragraphs: bool = True,
         remove_empty_tables: bool = True,
-        extract_single_image_tables: bool = True,
+        extract_single_image_tables: bool = False,
         max_consecutive_breaks: int = 1,
         normalize_all_colors_black: bool = False,
         dry_run: bool = False,
@@ -399,36 +407,13 @@ class FormatTools:
             # 1. Table hygiene
             if remove_empty_tables or extract_single_image_tables:
                 for tbl in list(body.findall("w:tbl", namespaces={"w": W_NS})):
-                    text_nodes = tbl.findall(".//w:t", namespaces={"w": W_NS})
-                    full_text = "".join(t.text for t in text_nodes if t.text).strip()
-                    drawings = tbl.findall(".//w:drawing", namespaces={"w": W_NS})
-                    picts = tbl.findall(".//w:pict", namespaces={"w": W_NS})
-                    total_images = len(drawings) + len(picts)
-
-                    if remove_empty_tables and not full_text and total_images == 0:
+                    if remove_empty_tables and is_empty_table_xml(tbl):
                         if not dry_run:
                             body.remove(tbl)
                         empty_tables_removed += 1
                         continue
 
-                    if extract_single_image_tables and total_images > 0 and len(full_text) < 15:
-                        if not dry_run:
-                            tbl_parent = tbl.getparent()
-                            tbl_pos = tbl_parent.index(tbl)
-                            for d in drawings:
-                                p_new = etree.Element(f"{{{W_NS}}}p")
-                                pPr_new = etree.SubElement(p_new, f"{{{W_NS}}}pPr")
-                                jc_new = etree.SubElement(pPr_new, f"{{{W_NS}}}jc")
-                                jc_new.attrib[f"{{{W_NS}}}val"] = "center"
-                                etree.SubElement(pPr_new, f"{{{W_NS}}}keepNext")
-                                r_new = etree.SubElement(p_new, f"{{{W_NS}}}r")
-                                d_parent = d.getparent()
-                                if d_parent is not None:
-                                    d_parent.remove(d)
-                                r_new.append(d)
-                                tbl_parent.insert(tbl_pos, p_new)
-                                tbl_pos += 1
-                            tbl_parent.remove(tbl)
+                    if extract_single_image_tables and extract_single_image_from_table_xml(tbl, dry_run=dry_run):
                         images_extracted += 1
 
             # 2. Page breaks hygiene
@@ -443,22 +428,17 @@ class FormatTools:
 
             # 3. Empty paragraphs cleanup
             if remove_empty_paragraphs:
-                all_children = list(body)
-                for child in all_children:
-                    if child.tag.endswith("p"):
-                        txt = "".join(t.text for t in child.findall(".//w:t", namespaces={"w": W_NS}) if t.text).strip()
-                        drawings = child.findall(".//w:drawing", namespaces={"w": W_NS})
-                        picts = child.findall(".//w:pict", namespaces={"w": W_NS})
-                        brs = child.findall(".//w:br[@w:type='page']", namespaces={"w": W_NS})
-                        sect_prs = child.findall(".//w:sectPr", namespaces={"w": W_NS})
-                        if not txt and len(drawings) == 0 and len(picts) == 0 and len(brs) == 0 and len(sect_prs) == 0:
-                            if not dry_run:
-                                body.remove(child)
-                            empty_paragraphs_removed += 1
+                for child in list(body):
+                    if child.tag.endswith("p") and is_empty_paragraph_xml(child):
+                        if not dry_run:
+                            body.remove(child)
+                        empty_paragraphs_removed += 1
 
-            # 4. Color normalization
+            # 4. Color normalization (preserve hyperlink colors)
             if normalize_all_colors_black and not dry_run:
                 for c in doc_xml.findall(".//w:color", namespaces={"w": W_NS}):
+                    if is_inside_hyperlink(c):
+                        continue
                     c.attrib[f"{{{W_NS}}}val"] = "000000"
 
             if dry_run:

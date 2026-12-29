@@ -12,7 +12,7 @@ from docx.shared import Inches
 from docx.text.paragraph import Paragraph
 from lxml import etree
 
-from src.core.constants import PPR_ORDER, W_NS
+from src.core.constants import M_NS, MC_NS, PPR_ORDER, W_NS
 from src.core.links import parse_inline_links
 from src.core.paths import normalize_path
 
@@ -141,6 +141,105 @@ def reorder_children(parent: etree._Element, order_list: List[str]) -> None:
         parent.remove(c)
     for c in children:
         parent.append(c)
+
+
+_NON_EMPTY_TABLE_TAGS = frozenset({
+    f"{{{W_NS}}}drawing",
+    f"{{{W_NS}}}pict",
+    f"{{{W_NS}}}object",
+    f"{{{W_NS}}}fldChar",
+    f"{{{W_NS}}}fldSimple",
+    f"{{{W_NS}}}instrText",
+    f"{{{W_NS}}}bookmarkStart",
+    f"{{{W_NS}}}bookmarkEnd",
+    f"{{{W_NS}}}hyperlink",
+    f"{{{W_NS}}}footnoteReference",
+    f"{{{W_NS}}}endnoteReference",
+    f"{{{W_NS}}}commentRangeStart",
+    f"{{{W_NS}}}commentRangeEnd",
+    f"{{{M_NS}}}oMath",
+    f"{{{M_NS}}}oMathPara",
+    f"{{{MC_NS}}}AlternateContent",
+})
+
+_NON_EMPTY_PARA_TAGS = _NON_EMPTY_TABLE_TAGS | frozenset({
+    f"{{{W_NS}}}br",
+    f"{{{W_NS}}}sectPr",
+})
+
+
+def _element_has_text(el: etree._Element) -> bool:
+    for t_tag in (f"{{{W_NS}}}t", f"{{{W_NS}}}delText", f"{{{M_NS}}}t"):
+        for t in el.iter(t_tag):
+            if t.text and t.text.strip():
+                return True
+    return False
+
+
+def is_empty_paragraph_xml(p_el: etree._Element) -> bool:
+    """Return True only when a ``<w:p>`` has no text, math, OLE objects, media, fields, bookmarks, or breaks."""
+    if _element_has_text(p_el):
+        return False
+    return not any(child.tag in _NON_EMPTY_PARA_TAGS for child in p_el.iter())
+
+
+def is_empty_table_xml(tbl_el: etree._Element) -> bool:
+    """Return True only when a ``<w:tbl>`` has no text, math, OLE objects, media, fields, or bookmarks."""
+    if _element_has_text(tbl_el):
+        return False
+    return not any(child.tag in _NON_EMPTY_TABLE_TAGS for child in tbl_el.iter())
+
+
+def extract_single_image_from_table_xml(tbl_el: etree._Element, dry_run: bool = False) -> bool:
+    """Unwrap a 1x1 container table holding exactly one image (``w:drawing`` or ``w:pict``) and no text."""
+    rows = tbl_el.findall("w:tr", namespaces={"w": W_NS})
+    if len(rows) != 1:
+        return False
+    cells = rows[0].findall("w:tc", namespaces={"w": W_NS})
+    if len(cells) != 1:
+        return False
+    if tbl_el.findall(".//w:tbl", namespaces={"w": W_NS}):
+        return False
+    if _element_has_text(tbl_el):
+        return False
+
+    media_nodes = tbl_el.findall(".//w:drawing", namespaces={"w": W_NS}) + tbl_el.findall(".//w:pict", namespaces={"w": W_NS})
+    if len(media_nodes) != 1:
+        return False
+    disallowed = _NON_EMPTY_TABLE_TAGS - {f"{{{W_NS}}}drawing", f"{{{W_NS}}}pict"}
+    if any(child.tag in disallowed for child in tbl_el.iter()):
+        return False
+
+    if not dry_run:
+        media = media_nodes[0]
+        tbl_parent = tbl_el.getparent()
+        if tbl_parent is None:
+            return False
+        tbl_pos = tbl_parent.index(tbl_el)
+        p_new = etree.Element(f"{{{W_NS}}}p")
+        pPr_new = etree.SubElement(p_new, f"{{{W_NS}}}pPr")
+        jc_new = etree.SubElement(pPr_new, f"{{{W_NS}}}jc")
+        jc_new.attrib[f"{{{W_NS}}}val"] = "center"
+        etree.SubElement(pPr_new, f"{{{W_NS}}}keepNext")
+        r_new = etree.SubElement(p_new, f"{{{W_NS}}}r")
+        media_parent = media.getparent()
+        if media_parent is not None:
+            media_parent.remove(media)
+        r_new.append(media)
+        tbl_parent.insert(tbl_pos, p_new)
+        tbl_parent.remove(tbl_el)
+    return True
+
+
+def is_inside_hyperlink(el: etree._Element) -> bool:
+    """Return True if ``el`` is nested inside a ``<w:hyperlink>`` element."""
+    hl_tag = f"{{{W_NS}}}hyperlink"
+    parent = el.getparent()
+    while parent is not None:
+        if parent.tag == hl_tag:
+            return True
+        parent = parent.getparent()
+    return False
 
 
 def get_or_create_document(file_path: str, create_if_missing: bool = False) -> Tuple[Document, Path]:
