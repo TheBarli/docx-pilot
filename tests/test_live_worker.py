@@ -6,7 +6,7 @@ import sys
 import time
 import pytest
 from pathlib import Path
-from src.live_engine import (
+from docx_pilot.live_engine import (
     ComWorker,
     LiveWordError,
     paths_match,

@@ -10,8 +10,8 @@ from pathlib import Path
 from typing import Any, Generator
 import pytest
 
-from src.oxml_engine import DocxEngine
-from src.live_engine import (
+from docx_pilot.oxml_engine import DocxEngine
+from docx_pilot.live_engine import (
     HAS_COM,
     LiveWordEngine,
     com_worker,

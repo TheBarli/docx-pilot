@@ -10,9 +10,9 @@ from pathlib import Path
 import docx
 import pytest
 
-from src import server
-from src.live_engine import LiveWordError, has_word_lock_file, pick_backend
-from src.oxml_engine import DocxEngine
+from docx_pilot import server
+from docx_pilot.live_engine import LiveWordError, has_word_lock_file, pick_backend
+from docx_pilot.oxml_engine import DocxEngine
 
 
 def _write_tiny_png(path: Path, width: int = 8, height: int = 8) -> None:

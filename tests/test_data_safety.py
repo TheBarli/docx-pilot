@@ -17,13 +17,13 @@ import pytest
 from docx import Document
 from lxml import etree
 
-from src.core.constants import M_NS, W_NS
-from src.live.engine import LiveWordEngine
-from src.live_lo.engine import LiveLibreOfficeEngine
-from src.live_lo.router import get_remote_context
-from src.live_lo.worker import HAS_UNO, uno_worker
-from src.oxml_engine import DocxEngine
-from src import server
+from docx_pilot.core.constants import M_NS, W_NS
+from docx_pilot.live.engine import LiveWordEngine
+from docx_pilot.live_lo.engine import LiveLibreOfficeEngine
+from docx_pilot.live_lo.router import get_remote_context
+from docx_pilot.live_lo.worker import HAS_UNO, uno_worker
+from docx_pilot.oxml_engine import DocxEngine
+from docx_pilot import server
 
 # Minimal valid 1x1 PNG bytes
 _TINY_PNG = (

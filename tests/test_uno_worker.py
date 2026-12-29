@@ -10,12 +10,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from src.core.exceptions import LiveWordError
-from src.core.paths import has_word_lock_file, uno_url_to_path
-from src.live.engine import LiveWordEngine
-from src.live.router import pick_backend
-from src.live_lo.router import get_lo_uno_url
-from src.live_lo.worker import UnoWorker
+from docx_pilot.core.exceptions import LiveWordError
+from docx_pilot.core.paths import has_word_lock_file, uno_url_to_path
+from docx_pilot.live.engine import LiveWordEngine
+from docx_pilot.live.router import pick_backend
+from docx_pilot.live_lo.router import get_lo_uno_url
+from docx_pilot.live_lo.worker import UnoWorker
 
 
 def _write_tiny_png(path: Path, width: int = 8, height: int = 8) -> None:
@@ -124,8 +124,8 @@ class TestLiveWordInsertImageMocked:
         fake_doc.Tables.Item.return_value = fake_tbl
         fake_doc.Range.return_value.Paragraphs.Count = 0
 
-        monkeypatch.setattr("src.live.tools_media._build_visible_map", lambda d: {"indices": [1], "deleted_spans": {}})
-        monkeypatch.setattr("src.live.tools_media._get_local_outline", lambda d, idx: ["`[p:0]` (Normal): "])
+        monkeypatch.setattr("docx_pilot.live.tools_media._build_visible_map", lambda d: {"indices": [1], "deleted_spans": {}})
+        monkeypatch.setattr("docx_pilot.live.tools_media._get_local_outline", lambda d, idx: ["`[p:0]` (Normal): "])
 
         res_p = LiveWordEngine.insert_image(
             fake_doc,

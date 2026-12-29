@@ -15,7 +15,7 @@ import pytest
 from lxml import etree
 from docx import Document
 
-from src.oxml_engine import (
+from docx_pilot.oxml_engine import (
     DocxEngine,
     normalize_path,
     W_NS,
@@ -78,14 +78,18 @@ class TestNormalizePath:
         assert result == f.resolve()
 
     def test_relative_resolves_to_project_root(self, tmp_path: Path, monkeypatch):
-        # Point PROJECT_ROOT to tmp_path so "relative/file.docx" resolves there
-        import src.core.paths as paths_mod
-        monkeypatch.setattr(paths_mod, "PROJECT_ROOT", tmp_path)
+        monkeypatch.setenv("DOCX_PILOT_WORKSPACE", str(tmp_path))
         (tmp_path / "relative").mkdir()
         f = tmp_path / "relative" / "file.docx"
         f.write_bytes(b"x")
         result = normalize_path("relative/file.docx")
+        assert result == f.resolve()
         assert result.exists()
+
+    def test_relative_rejected_without_workspace(self, monkeypatch):
+        monkeypatch.delenv("DOCX_PILOT_WORKSPACE", raising=False)
+        with pytest.raises(ValueError, match="DOCX_PILOT_WORKSPACE"):
+            normalize_path("relative/file.docx")
 
     def test_nonexistent_absolute_returned_as_is(self, tmp_path: Path):
         p = tmp_path / "missing.docx"

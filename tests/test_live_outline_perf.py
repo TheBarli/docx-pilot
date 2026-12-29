@@ -9,9 +9,9 @@ from unittest.mock import MagicMock
 
 from lxml import etree
 
-from src.core.constants import W_NS
-from src.live.engine import LiveWordEngine
-from src.oxml_engine import DocxEngine
+from docx_pilot.core.constants import W_NS
+from docx_pilot.live.engine import LiveWordEngine
+from docx_pilot.oxml_engine import DocxEngine
 
 
 def _docx_to_flat_opc(docx_path: Path) -> str:
