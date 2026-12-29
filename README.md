@@ -18,7 +18,7 @@ Featuring a **transparent dual-backend architecture**, `docx-pilot` automaticall
 * **Strict 0-Based Coordinate Indexing**: All paragraph (`[p:N]`), table (`[table:N]`), row, and column identifiers strictly use 0-based indexing to eliminate LLM off-by-one hallucinations.
 * **Document-Order Outline Parity**: High-speed outline extraction interleaving headings, body paragraphs, and tables in document order with a shared `OUTLINE_LINE_LIMIT = 40` cap and sub-2.0s performance across 1,000 paragraphs.
 * **ECMA-376 Schema Compliance**: Automated child sequence sorting (`STYLE_ORDER`, `PPR_ORDER`, `RPR_ORDER`) ensures manipulated documents open cleanly in Microsoft Word without "repaired content" warnings.
-* **Pinned Python 3.11 Runtime**: Guarantees pre-built C-wheels on Windows for `lxml`, `python-docx`, and `pywin32`.
+* **Python 3.11+ Runtime**: Targets Python 3.11+ on Windows (pre-built wheels for `lxml`, `python-docx`, `pywin32`) and matches the system Python minor version on Linux when using LibreOffice PyUNO.
 
 ---
 
