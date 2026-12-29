@@ -146,15 +146,17 @@ class ReadTools:
 
             # Default: "full"
             lines = [f"# Document Content: {path.name}", ""]
-            for idx, entry in enumerate(paragraphs):
-                lines.append(f"`[p:{idx}]` ({entry['style']}): {entry['text']}")
-
-            for t_idx, tbl in enumerate(tables):
-                row_cnt, col_cnt, matrix = _extract_table_matrix(tbl, has_redlines=has_redlines)
-                lines.append(f"\n`[table:{t_idx}]` Table ({row_cnt}x{col_cnt}):")
-                for r_idx, row_vals in enumerate(matrix):
-                    lines.append(f"  row {r_idx}: | " + " | ".join(row_vals) + " |")
-                lines.append("")
+            for kind, idx in elements:
+                if kind == "tbl":
+                    tbl = tables[idx]
+                    row_cnt, col_cnt, matrix = _extract_table_matrix(tbl, has_redlines=has_redlines)
+                    lines.append(f"\n`[table:{idx}]` Table ({row_cnt}x{col_cnt}):")
+                    for r_idx, row_vals in enumerate(matrix):
+                        lines.append(f"  row {r_idx}: | " + " | ".join(row_vals) + " |")
+                    lines.append("")
+                else:
+                    entry = paragraphs[idx]
+                    lines.append(f"`[p:{idx}]` ({entry['style']}): {entry['text']}")
 
             return "\n".join(lines)
 
